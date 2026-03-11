@@ -5,7 +5,7 @@ import {
   stem,
   getOutputPath,
   splitPathsByType,
-} from "./utils";
+} from "@/utils";
 
 describe("dirname", () => {
   it("returns parent directory", () => {

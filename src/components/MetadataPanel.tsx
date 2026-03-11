@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { invoke } from "@tauri-apps/api/core";
-import { basename } from "../utils";
+import { basename } from "@/utils";
+import { decimalToDms, isNegativeRef, parseDmsToDecimal } from "@/gps";
 
 const GPS_KEYS = new Set([
   "GPSLatitude", "GPSLongitude", "GPSAltitude",
@@ -100,31 +101,6 @@ function sectionForKey(key: string): number {
   return METADATA_SECTIONS.length - 1; // Other
 }
 
-function parseDmsToDecimal(dms: string): number | null {
-  const trimmed = dms.trim();
-  const num = Number(trimmed);
-  if (!isNaN(num) && trimmed !== "") return num;
-  const m = trimmed.match(/^(\d+)\s*deg\s*(\d+)['']\s*([\d.]+)/);
-  if (m) return parseInt(m[1]) + parseInt(m[2]) / 60 + parseFloat(m[3]) / 3600;
-  return null;
-}
-
-function decimalToDms(decimal: number, isLatitude: boolean): string {
-  const abs = Math.abs(decimal);
-  const d = Math.floor(abs);
-  const m = Math.floor((abs - d) * 60);
-  const s = ((abs - d - m / 60) * 3600);
-  const ref = isLatitude
-    ? (decimal >= 0 ? "N" : "S")
-    : (decimal >= 0 ? "E" : "W");
-  return `${d} deg ${m}' ${s.toFixed(2)}" ${ref}`;
-}
-
-function isNegativeRef(ref: string): boolean {
-  const r = ref.trim().toLowerCase();
-  return r === "s" || r === "south" || r === "w" || r === "west";
-}
-
 function formatDmsFromMeta(latOrLon: string, ref: string): string {
   const trimmed = (latOrLon || "").trim();
   if (!trimmed) return "";
@@ -150,15 +126,32 @@ function initGpsFromMetadata(meta: Record<string, string>) {
   let latDms = "";
   let lonDms = "";
   if ("GPSLatitude" in meta && "GPSLongitude" in meta) {
-    const lat = parseDmsToDecimal(meta["GPSLatitude"]);
-    const lon = parseDmsToDecimal(meta["GPSLongitude"]);
-    if (lat !== null && lon !== null) {
-      const signedLat = isNegativeRef(meta["GPSLatitudeRef"] || "") ? -lat : lat;
-      const signedLon = isNegativeRef(meta["GPSLongitudeRef"] || "") ? -lon : lon;
-      latDecimal = normalizeGpsDecimal(String(signedLat));
-      lonDecimal = normalizeGpsDecimal(String(signedLon));
-      latDms = formatDmsFromMeta(meta["GPSLatitude"], meta["GPSLatitudeRef"] || "N");
-      lonDms = formatDmsFromMeta(meta["GPSLongitude"], meta["GPSLongitudeRef"] || "E");
+    const latStr = (meta["GPSLatitude"] || "").trim();
+    const lonStr = (meta["GPSLongitude"] || "").trim();
+    const latRef = meta["GPSLatitudeRef"] || "N";
+    const lonRef = meta["GPSLongitudeRef"] || "E";
+    const latIsDecimal = !latStr.includes("deg") && latStr !== "" && !Number.isNaN(Number(latStr));
+    const lonIsDecimal = !lonStr.includes("deg") && lonStr !== "" && !Number.isNaN(Number(lonStr));
+    if (latIsDecimal && lonIsDecimal) {
+      latDecimal = isNegativeRef(latRef) ? "-" + normalizeGpsDecimal(latStr) : normalizeGpsDecimal(latStr);
+      lonDecimal = isNegativeRef(lonRef) ? "-" + normalizeGpsDecimal(lonStr) : normalizeGpsDecimal(lonStr);
+      const latNum = parseFloat(latStr);
+      const lonNum = parseFloat(lonStr);
+      const signedLat = isNegativeRef(latRef) ? -latNum : latNum;
+      const signedLon = isNegativeRef(lonRef) ? -lonNum : lonNum;
+      latDms = decimalToDms(signedLat, true);
+      lonDms = decimalToDms(signedLon, false);
+    } else {
+      const lat = parseDmsToDecimal(meta["GPSLatitude"]);
+      const lon = parseDmsToDecimal(meta["GPSLongitude"]);
+      if (lat !== null && lon !== null) {
+        const signedLat = isNegativeRef(latRef) ? -lat : lat;
+        const signedLon = isNegativeRef(lonRef) ? -lon : lon;
+        latDecimal = normalizeGpsDecimal(String(signedLat));
+        lonDecimal = normalizeGpsDecimal(String(signedLon));
+        latDms = formatDmsFromMeta(meta["GPSLatitude"], latRef);
+        lonDms = formatDmsFromMeta(meta["GPSLongitude"], lonRef);
+      }
     }
   }
 
@@ -226,7 +219,15 @@ export function MetadataPanel({ droppedPaths, onDropConsumed, onBusyChange }: Me
         if (obj && typeof obj === "object") {
           const entries: Record<string, string> = {};
           for (const [k, v] of Object.entries(obj)) {
-            entries[k] = v != null ? String(v) : "";
+            if (
+              (k === "GPSLatitude" || k === "GPSLongitude") &&
+              typeof v === "number" &&
+              !Number.isNaN(v)
+            ) {
+              entries[k] = (v as number).toFixed(8);
+            } else {
+              entries[k] = v != null ? String(v) : "";
+            }
           }
           setMetadata(entries);
           setOriginalMetadata({ ...entries });
@@ -284,7 +285,15 @@ export function MetadataPanel({ droppedPaths, onDropConsumed, onBusyChange }: Me
       if (obj && typeof obj === "object") {
         const entries: Record<string, string> = {};
         for (const [k, v] of Object.entries(obj)) {
-          entries[k] = v != null ? String(v) : "";
+          if (
+            (k === "GPSLatitude" || k === "GPSLongitude") &&
+            typeof v === "number" &&
+            !Number.isNaN(v)
+          ) {
+            entries[k] = (v as number).toFixed(8);
+          } else {
+            entries[k] = v != null ? String(v) : "";
+          }
         }
         setMetadata(entries);
         setOriginalMetadata({ ...entries });
@@ -431,6 +440,16 @@ export function MetadataPanel({ droppedPaths, onDropConsumed, onBusyChange }: Me
   return (
     <div className={`panel panel-metadata ${busy ? "panel-busy" : ""}`}>
       <div className="panel-actions">
+        {hasMetadata && hasEditable && (
+          <button
+            type="button"
+            className="primary"
+            onClick={saveMetadata}
+            disabled={busy || !hasMetadataChanges}
+          >
+            {saving ? "Saving…" : "Save metadata"}
+          </button>
+        )}
         <button type="button" onClick={pickFile} disabled={busy}>
           {loading ? "Loading…" : "Select file"}
         </button>
@@ -464,16 +483,6 @@ export function MetadataPanel({ droppedPaths, onDropConsumed, onBusyChange }: Me
         <>
           {hasEditable && (
             <>
-              <div className="panel-actions">
-                <button
-                  type="button"
-                  className="primary"
-                  onClick={saveMetadata}
-                  disabled={busy || !hasMetadataChanges}
-                >
-                  {saving ? "Saving…" : "Save metadata"}
-                </button>
-              </div>
               <div className="metadata-editor">
                 <label className="metadata-editor-row">
                   <span className="metadata-editor-key">GPS Latitude</span>

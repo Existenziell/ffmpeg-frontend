@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { invoke, convertFileSrc } from "@tauri-apps/api/core";
-import { basename, dirname, getOutputPath as buildOutputPath } from "../utils";
+import { basename, dirname, getOutputPath as buildOutputPath } from "@/utils";
 
 const FORMATS = [
 	{ id: "png", label: "PNG" },

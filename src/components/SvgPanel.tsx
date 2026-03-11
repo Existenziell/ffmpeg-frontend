@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { invoke, convertFileSrc } from "@tauri-apps/api/core";
-import { basename, dirname, getOutputPath } from "../utils";
+import { basename, dirname, getOutputPath } from "@/utils";
 
 interface SvgPanelProps {
 	isActive?: boolean;

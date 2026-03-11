@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { invoke } from "@tauri-apps/api/core";
-import { dirname, basename, stem } from "../utils";
+import { dirname, basename, stem } from "@/utils";
 
 interface VideoPanelProps {
   isActive?: boolean;

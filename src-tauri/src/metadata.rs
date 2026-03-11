@@ -48,7 +48,7 @@ fn get_metadata_exif_sync(path: String) -> Result<String, String> {
     let path = utils::path_for_cli(&path);
     let exiftool_bin = utils::resolve_bin("exiftool");
     let out = Command::new(&exiftool_bin)
-        .args(["-j", path])
+        .args(["-j", "-n", path])
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
         .output()
