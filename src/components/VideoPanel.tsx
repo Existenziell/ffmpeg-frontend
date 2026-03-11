@@ -1,16 +1,19 @@
 import { useState, useEffect } from "react";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { invoke } from "@tauri-apps/api/core";
-
-function dirname(path: string): string {
-  return path.replace(/\/[^/]+$/, "");
-}
+import { dirname, basename, stem } from "../utils";
 
 interface VideoPanelProps {
   onSelectionChange?: (files: string[], defaultOutputDir: string | null) => void;
+  droppedPaths?: string[] | null;
+  onDropConsumed?: () => void;
 }
 
-export function VideoPanel({ onSelectionChange }: VideoPanelProps) {
+export function VideoPanel({
+  onSelectionChange,
+  droppedPaths,
+  onDropConsumed,
+}: VideoPanelProps) {
   const [inputPath, setInputPath] = useState<string | null>(null);
   const [outputPath, setOutputPath] = useState<string | null>(null);
   const [fadeIn, setFadeIn] = useState(1);
@@ -18,6 +21,15 @@ export function VideoPanel({ onSelectionChange }: VideoPanelProps) {
   const [duration, setDuration] = useState<number | null>(null);
   const [running, setRunning] = useState(false);
   const [log, setLog] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (droppedPaths?.length) {
+      const path = droppedPaths[0];
+      setInputPath(path);
+      setOutputPath(`${dirname(path)}/${stem(path)}_faded.mp4`);
+      onDropConsumed?.();
+    }
+  }, [droppedPaths, onDropConsumed]);
 
   useEffect(() => {
     if (!inputPath) {
@@ -70,14 +82,14 @@ export function VideoPanel({ onSelectionChange }: VideoPanelProps) {
     setRunning(true);
     setLog((l) => [...l, "Converting with fades…"]);
     try {
-      await invoke("convert_video", {
+      const actualOutput = await invoke<string>("convert_video", {
         inputPath: inputPath,
         outputPath: outputPath,
         fadeInSec: Number(fadeIn),
         fadeOutSec: Number(fadeOut),
         outputFormat: null,
       });
-      setLog((l) => [...l, `Done: ${outputPath}`]);
+      setLog((l) => [...l, `Done: ${actualOutput}`]);
     } catch (e) {
       setLog((l) => [...l, `Error: ${e}`]);
     }
@@ -99,7 +111,7 @@ export function VideoPanel({ onSelectionChange }: VideoPanelProps) {
       </div>
       {inputPath && (
         <p className="panel-files">
-          {inputPath.replace(/^.*\//, "")}
+          {basename(inputPath)}
           {duration != null && ` (${duration.toFixed(1)}s)`}
         </p>
       )}
@@ -132,7 +144,7 @@ export function VideoPanel({ onSelectionChange }: VideoPanelProps) {
           </button>
         </div>
         {outputPath && (
-          <p className="panel-files">{outputPath.replace(/^.*\//, "")}</p>
+          <p className="panel-files">{basename(outputPath)}</p>
         )}
       </div>
       <div className="panel-actions">

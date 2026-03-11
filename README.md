@@ -10,21 +10,23 @@ A native desktop app for common FFmpeg tasks: image resize/convert, video fade i
 
 ```text
 ┌─────────────────────────────────────────────────────────┐
-│  React UI (Images / Video / Metadata tabs)               │
-│  - File picker (Tauri dialog plugin)                     │
-│  - Options (format, quality, fades, etc.)                │
+│  React UI (Images / Video / Metadata tabs)              │
+│  - File picker (Tauri dialog plugin)                    │
+│  - Options (format, quality, fades, etc.)               │
 └─────────────────────┬───────────────────────────────────┘
                       │ invoke()
-┌─────────────────────▼───────────────────────────────────┐
-│  Tauri (Rust)                                            │
-│  - check_ffmpeg()                                        │
-│  - convert_image()  → spawns ffmpeg                      │
-│  - convert_video()  → get_video_info() + ffmpeg          │
-│  - get_metadata()   → spawns ffprobe                     │
+                      ▼
+┌─────────────────────────────────────────────────────────┐
+│  Tauri (Rust)                                           │
+│  - check_ffmpeg()                                       │
+│  - convert_image()  → spawns ffmpeg                     │
+│  - convert_video()  → get_video_info() + ffmpeg         │
+│  - get_metadata()   → spawns ffprobe                    │
 └─────────────────────┬───────────────────────────────────┘
                       │ std::process::Command
-┌─────────────────────▼───────────────────────────────────┐
-│  System: ffmpeg, ffprobe (on PATH)                       │
+                      ▼
+┌─────────────────────────────────────────────────────────┐
+│  System: ffmpeg, ffprobe (on PATH)                      │
 └─────────────────────────────────────────────────────────┘
 ```
 

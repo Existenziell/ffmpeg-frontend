@@ -70,6 +70,31 @@ body {
   font-weight: 600;
 }
 
+/* Layout: wrapper (paste area when dragging) + sidebar + body */
+.layout-wrapper {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+
+.paste-area {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  text-align: center;
+  font-size: 0.9375rem;
+  color: var(--text-muted);
+  background: var(--bg);
+  border: 2px dashed var(--border);
+  z-index: 10;
+}
+
 /* Layout: fixed sidebar + body (main + info panel) */
 .layout {
   flex: 1;
@@ -195,6 +220,40 @@ body {
 
 .info-panel-file-list li {
   margin: 2px 0;
+}
+
+.info-panel-previews {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.info-panel-preview-item {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  max-width: 120px;
+}
+
+.info-panel-preview-img {
+  width: 100%;
+  height: auto;
+  max-height: 120px;
+  object-fit: contain;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+}
+
+.info-panel-preview-caption {
+  font-size: 0.6875rem;
+  color: var(--text-muted);
+  text-align: center;
+  word-break: break-all;
+  margin: 0;
+  line-height: 1.2;
 }
 
 .info-panel-muted {
@@ -339,11 +398,17 @@ body {
 .modal-backdrop {
   position: fixed;
   inset: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+  font: inherit;
+  color: inherit;
   background: rgba(0, 0, 0, 0.5);
   display: flex;
   align-items: center;
   justify-content: center;
   z-index: 1000;
+  cursor: default;
 }
 
 .modal {
@@ -521,6 +586,156 @@ body {
   max-width: 200px;
 }
 
+/* Resize section */
+.resize-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 4px;
+}
+
+.resize-section-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
+  font-size: 0.875rem;
+  color: var(--text-muted);
+}
+
+fieldset.resize-section-row {
+  border: none;
+  padding: 0;
+  margin: 0;
+  min-inline-size: 0;
+}
+
+fieldset.resize-section-row .resize-label {
+  margin: 0;
+  padding: 0;
+}
+
+/* Override .panel-options label so Relative change row stays horizontal and left-aligned */
+.resize-section label.resize-section-row {
+  display: flex;
+  flex-direction: row;
+  width: 100%;
+  justify-content: flex-start;
+}
+
+.resize-width-height-row {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.resize-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.875rem;
+  color: var(--text-muted);
+}
+
+.resize-label {
+  min-width: 100px;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.resize-width-height-row .resize-label {
+  min-width: 0;
+}
+
+.resize-input {
+  width: 80px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+  color: var(--text);
+  font-size: 0.875rem;
+  box-sizing: border-box;
+}
+
+/* Toggle switch (Relative change) */
+.toggle {
+  width: 40px;
+  height: 22px;
+  border-radius: 11px;
+  border: none;
+  background: var(--border);
+  cursor: pointer;
+  padding: 0;
+  flex-shrink: 0;
+  position: relative;
+  transition: background 0.2s;
+}
+
+.toggle::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--bg-elevated);
+  transition: transform 0.2s;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+}
+
+.toggle.toggle-on {
+  background: var(--accent);
+}
+
+.toggle.toggle-on::after {
+  transform: translateX(18px);
+}
+
+.toggle:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* Anchor grid (3×3) */
+.anchor-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(3, 1fr);
+  gap: 2px;
+  width: 72px;
+  height: 72px;
+}
+
+.anchor-cell {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg-elevated);
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.anchor-cell:hover:not(:disabled) {
+  background: var(--border);
+}
+
+.anchor-cell-selected {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.anchor-cell:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 .panel-log {
   margin-top: 20px;
   padding: 12px;
@@ -590,4 +805,57 @@ body {
   font-size: 0.8125rem;
   font-family: ui-monospace, monospace;
   box-sizing: border-box;
+}
+
+.metadata-altitude-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.metadata-altitude-field input {
+  flex: 0 0 120px;
+}
+
+.metadata-altitude-suffix {
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.metadata-gps-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.metadata-dms-display {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  font-family: ui-monospace, monospace;
+}
+
+.metadata-section-heading {
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  margin: 24px 0 8px;
+}
+
+.metadata-readonly {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 50vh;
+  overflow-y: auto;
+}
+
+.metadata-readonly-value {
+  padding: 6px 10px;
+  font-size: 0.8125rem;
+  font-family: ui-monospace, monospace;
+  color: var(--text);
+  word-break: break-all;
 }
