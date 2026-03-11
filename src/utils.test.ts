@@ -1,5 +1,11 @@
 import { describe, it, expect } from "vitest";
-import { dirname, basename, stem, getOutputPath } from "./utils";
+import {
+  dirname,
+  basename,
+  stem,
+  getOutputPath,
+  splitPathsByType,
+} from "./utils";
 
 describe("dirname", () => {
   it("returns parent directory", () => {
@@ -72,6 +78,61 @@ describe("getOutputPath", () => {
 
   it("works with different formats", () => {
     expect(getOutputPath("/a/b.png", "/out", "avif")).toBe("/out/b.avif");
-    expect(getOutputPath("/a/b.png", "/out", "tiff")).toBe("/out/b.tiff");
+    expect(getOutputPath("/a/b.png", "/out", "svg")).toBe("/out/b.svg");
+  });
+});
+
+describe("splitPathsByType", () => {
+  it("splits image and video paths", () => {
+    const paths = [
+      "/a/photo.jpg",
+      "/b/vid.mp4",
+      "/c/img.png",
+      "/d/movie.mov",
+    ];
+    const { imagePaths, videoPaths } = splitPathsByType(paths);
+    expect(imagePaths).toEqual(["/a/photo.jpg", "/c/img.png"]);
+    expect(videoPaths).toEqual(["/b/vid.mp4", "/d/movie.mov"]);
+  });
+
+  it("handles all image extensions", () => {
+    const paths = [
+      "/f.heic",
+      "/f.heif",
+      "/f.jpeg",
+      "/f.webp",
+      "/f.avif",
+      "/f.gif",
+    ];
+    const { imagePaths, videoPaths } = splitPathsByType(paths);
+    expect(imagePaths).toHaveLength(6);
+    expect(videoPaths).toHaveLength(0);
+  });
+
+  it("handles all video extensions", () => {
+    const paths = ["/f.mp4", "/f.mov", "/f.mkv", "/f.webm", "/f.avi"];
+    const { imagePaths, videoPaths } = splitPathsByType(paths);
+    expect(imagePaths).toHaveLength(0);
+    expect(videoPaths).toHaveLength(5);
+  });
+
+  it("ignores unknown extensions", () => {
+    const paths = ["/a/doc.pdf", "/b/photo.jpg", "/c/data.txt"];
+    const { imagePaths, videoPaths } = splitPathsByType(paths);
+    expect(imagePaths).toEqual(["/b/photo.jpg"]);
+    expect(videoPaths).toHaveLength(0);
+  });
+
+  it("is case-insensitive for extensions", () => {
+    const paths = ["/f.JPG", "/f.HEIC", "/f.MP4"];
+    const { imagePaths, videoPaths } = splitPathsByType(paths);
+    expect(imagePaths).toEqual(["/f.JPG", "/f.HEIC"]);
+    expect(videoPaths).toEqual(["/f.MP4"]);
+  });
+
+  it("returns empty arrays for empty input", () => {
+    const { imagePaths, videoPaths } = splitPathsByType([]);
+    expect(imagePaths).toEqual([]);
+    expect(videoPaths).toEqual([]);
   });
 });

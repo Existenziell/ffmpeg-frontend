@@ -1,6 +1,6 @@
 # FFmpeg Frontend
 
-A native desktop app for common FFmpeg tasks: image resize/convert, video fade in/out and conversion, and metadata/EXIF inspection. Built with Tauri 2 and React, targeting macOS (including Apple Silicon).
+A native desktop app for common FFmpeg tasks: image resize/convert, raster-to-SVG (potrace), video fade in/out and conversion, and metadata/EXIF view and edit. Built with Tauri 2 and React, targeting macOS (including Apple Silicon).
 
 ## Architecture
 
@@ -10,23 +10,25 @@ A native desktop app for common FFmpeg tasks: image resize/convert, video fade i
 
 ```text
 ┌─────────────────────────────────────────────────────────┐
-│  React UI (Images / Video / Metadata tabs)              │
-│  - File picker (Tauri dialog plugin)                    │
-│  - Options (format, quality, fades, etc.)               │
+│  React UI (Images / Video / SVG / Metadata tabs)        │
+│  - File picker (Tauri dialog plugin), drag & drop       │
+│  - Options (format, quality, fades, trim, etc.)          │
 └─────────────────────┬───────────────────────────────────┘
                       │ invoke()
                       ▼
 ┌─────────────────────────────────────────────────────────┐
 │  Tauri (Rust)                                           │
 │  - check_ffmpeg()                                       │
-│  - convert_image()  → spawns ffmpeg                     │
-│  - convert_video()  → get_video_info() + ffmpeg         │
-│  - get_metadata()   → spawns ffprobe                    │
+│  - convert_image()  → ffmpeg (or ffmpeg+potrace for SVG) │
+│  - get_image_dimensions()                               │
+│  - get_video_info() / convert_video() → ffmpeg          │
+│  - get_metadata_exif() / write_metadata() → exiftool     │
+│  - get_metadata()   → ffprobe (optional)                 │
 └─────────────────────┬───────────────────────────────────┘
                       │ std::process::Command
                       ▼
 ┌─────────────────────────────────────────────────────────┐
-│  System: ffmpeg, ffprobe (on PATH)                      │
+│  System: ffmpeg, ffprobe, exiftool; potrace+mkbitmap for SVG │
 └─────────────────────────────────────────────────────────┘
 ```
 
@@ -35,14 +37,18 @@ A native desktop app for common FFmpeg tasks: image resize/convert, video fade i
 - **Tauri 2** – native window, menu, dialogs
 - **React 19** + **TypeScript** + **Vite 7**
 - **@tauri-apps/plugin-dialog** – open/save file dialogs
+- **@tauri-apps/plugin-opener** – open URLs in system browser (e.g. About links)
 - **FFmpeg / ffprobe** – used as external CLI only
+- **exiftool** – read/write EXIF and metadata
+- **potrace** (optional) – for SVG tab (raster → vector); includes `mkbitmap`
 
 ## Prerequisites
 
 - **Node.js** (v18+)
 - **Rust** (stable)
 - **FFmpeg** (including `ffprobe`) on your `PATH`
-- **exiftool** on your `PATH` (required for image conversion; used to preserve EXIF metadata). See **Install exiftool** below for install commands.
+- **exiftool** on your `PATH` (required for image conversion and for the Metadata tab: view and edit EXIF). See **Install exiftool** below.
+- **potrace** (and **mkbitmap**) on your `PATH` only if you use the **SVG** tab (raster → vector). See **SVG** in Usage.
 
 ### Install FFmpeg
 
@@ -107,9 +113,9 @@ ffmpeg -encoders 2>/dev/null | grep webp
    - **Arch:** `sudo pacman -S ffmpeg`
 2. Most distro packages include libwebp. Run **Step 2** to confirm. If Step 2 shows no WebP, try a “full” or non-minimal ffmpeg package for your distro (names vary), or build FFmpeg from source with `--enable-libwebp`.
 
-### Install exiftool (required for image conversion)
+### Install exiftool (required for image conversion and Metadata tab)
 
-The app uses **exiftool** to copy EXIF and other metadata from the source image to the converted file. Image conversion is disabled until exiftool is available.
+The app uses **exiftool** to copy EXIF from the source image to the converted file, and to view and edit metadata in the **Metadata** tab. Image conversion and metadata editing are disabled until exiftool is available.
 
 - **macOS:** `brew install exiftool`
 - **Windows:** Install from [exiftool.org](https://exiftool.org) (standalone executable) and add it to your `PATH`.
@@ -122,29 +128,41 @@ Verify: `exiftool -ver` should print a version number.
 ```bash
 cd ffmpeg-frontend
 npm install
-npm run tauri dev
+npm run dev
 ```
 
-For a production build (macOS):
+(`npm run dev` runs `tauri dev`; you can also use `npm run tauri dev`.)
+
+For a production build:
 
 ```bash
 npm run tauri build
 ```
 
-Outputs are under `src-tauri/target/release/bundle/`.
+Outputs are under `src-tauri/target/release/bundle/` (e.g. `.app` on macOS).
+
+### Other scripts
+
+- `npm run test` – run TypeScript (Vitest) and Rust tests
+- `npm run lint` – ESLint (frontend) and Clippy (Rust)
+- `npm run all` – lint, test, and build
 
 ## Usage
 
 ### Images
 
-- **Select images** – choose one or more image files (PNG, JPEG, WebP, AVIF, HEIC/HEIF, GIF, BMP, etc.).
+- **Select images** – choose one or more image files (PNG, JPEG, WebP, AVIF, HEIC/HEIF, GIF, etc.).
 - **Output folder** – optional; defaults to the same directory as the first selected file.
-- **Format** – PNG, WebP, AVIF, JPEG, TIFF, or BMP.
-- **Quality** – 0–100 (for WebP, JPEG, AVIF).
+- **Format** – PNG, WebP, AVIF, or JPEG. WebP and AVIF are modern web-friendly.
+- **Quality** – 0–100 (for WebP, JPEG, AVIF; not used for PNG).
 - **Resize** – optional scale, e.g. `800:-1` (width 800, height auto) or `800:600`.
 - **Convert** – runs FFmpeg for each file and reports success/failure in the log.
 
 HEIC/HEIF files are supported as **input** (you can convert them to JPEG, PNG, WebP, etc.); encoding **to** HEIC is not supported.
+
+### SVG
+
+- **SVG** tab – convert raster images (e.g. PNG logos) to vector SVG. Uses **potrace** and **mkbitmap** (both provided by the potrace package). Select images, choose an output folder, optionally enable **Trim**, then **Convert to SVG**. No exiftool required. Install: `brew install potrace` (macOS), or your distro’s `potrace` package (Linux); on Windows, install from [potrace](https://potrace.sourceforge.net/) and ensure `potrace` and `mkbitmap` are on your `PATH`.
 
 ### Video
 
@@ -155,8 +173,8 @@ HEIC/HEIF files are supported as **input** (you can convert them to JPEG, PNG, W
 
 ### Metadata
 
-- **Select file** – choose an image or video (or other media supported by ffprobe).
-- The app runs **ffprobe** and shows the full JSON output (format and streams), including EXIF and other tags when present.
+- **Select file** – choose an image or other file (e.g. video, audio) supported by exiftool.
+- The app uses **exiftool** to show EXIF and other metadata, grouped by section (camera, date, GPS, etc.). You can **edit** common fields (dates, description, artist, copyright, GPS, etc.) and **Save** to write changes back to the file. exiftool is required for this tab.
 
 ## License
 

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { invoke } from "@tauri-apps/api/core";
 import { basename } from "../utils";
@@ -38,6 +38,67 @@ const EDITABLE_KEYS: readonly string[] = [
   "Subject",
   "Rating",
 ];
+
+/** Section definitions for grouping readonly EXIF: title and key prefixes or exact keys. Order matters: first match wins. */
+const METADATA_SECTIONS: { title: string; prefixes: string[]; keys?: string[] }[] = [
+  {
+    title: "Camera & lens",
+    prefixes: ["Lens", "FocalLength", "Exposure", "FNumber", "Aperture", "ISO", "Flash"],
+    keys: ["Make", "Model", "ExposureProgram", "ExposureCompensation", "ExposureMode", "MeteringMode"],
+  },
+  {
+    title: "Date & time",
+    prefixes: ["Date", "Time", "Create", "Modify"],
+    keys: [
+      "DateTimeOriginal", "CreateDate", "ModifyDate", "DateTime", "ProfileDateTime",
+      "FileAccessDate", "FileInodeChangeDate", "FileModifyDate",
+    ],
+  },
+  {
+    title: "Dimensions & file",
+    prefixes: ["ImageWidth", "ImageHeight", "ImageSize", "File", "BitDepth", "ColorSpace", "Compression"],
+    keys: ["ImageWidth", "ImageHeight", "ImageSize", "FileType", "FileTypeExtension", "MIMEType", "BitDepth", "ColorSpace", "Compression"],
+  },
+  {
+    title: "Location (GPS)",
+    prefixes: ["GPS"],
+    keys: [],
+  },
+  {
+    title: "Software & encoding",
+    prefixes: ["Encoding", "Software", "HostComputer"],
+    keys: ["Software", "HostComputer"],
+  },
+  {
+    title: "Resolution & orientation",
+    prefixes: ["Resolution", "Orientation"],
+    keys: ["XResolution", "YResolution", "ResolutionUnit", "Orientation"],
+  },
+  {
+    title: "Device & serial",
+    prefixes: ["Serial", "Internal"],
+    keys: ["InternalSerialNumber", "LensSerialNumber"],
+  },
+  {
+    title: "Color & profile",
+    prefixes: ["Profile", "Color", "WhiteBalance", "ColorSpace"],
+    keys: ["ProfileName", "ColorComponents", "ColorPrimaries", "TransferCharacteristics"],
+  },
+  {
+    title: "Other",
+    prefixes: [],
+    keys: [],
+  },
+];
+
+function sectionForKey(key: string): number {
+  for (let i = 0; i < METADATA_SECTIONS.length; i++) {
+    const s = METADATA_SECTIONS[i];
+    if (s.keys?.includes(key)) return i;
+    if (s.prefixes.some((p) => key.startsWith(p) || key === p)) return i;
+  }
+  return METADATA_SECTIONS.length - 1; // Other
+}
 
 function parseDmsToDecimal(dms: string): number | null {
   const trimmed = dms.trim();
@@ -112,12 +173,20 @@ function initGpsFromMetadata(meta: Record<string, string>) {
   return { latDecimal, lonDecimal, latDms, lonDms, altNum, altSuffix };
 }
 
-export function MetadataPanel() {
+interface MetadataPanelProps {
+  droppedPaths?: string[] | null;
+  onDropConsumed?: () => void;
+  onBusyChange?: (busy: boolean) => void;
+}
+
+export function MetadataPanel({ droppedPaths, onDropConsumed, onBusyChange }: MetadataPanelProps) {
   const [path, setPath] = useState<string | null>(null);
   const [metadata, setMetadata] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const saveMessageTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const [gpsLat, setGpsLat] = useState("");
   const [gpsLon, setGpsLon] = useState("");
@@ -127,6 +196,55 @@ export function MetadataPanel() {
   const [gpsAltSuffix, setGpsAltSuffix] = useState("m above sea level");
   const gpsLatRef = useRef("");
   const gpsLonRef = useRef("");
+
+  const [originalMetadata, setOriginalMetadata] = useState<Record<string, string>>({});
+  const [originalGps, setOriginalGps] = useState<{ lat: string; lon: string; alt: string }>({ lat: "", lon: "", alt: "" });
+
+  useEffect(() => {
+    if (!droppedPaths?.length) return;
+    const selected = droppedPaths[0];
+    setPath(selected);
+    setMetadata({});
+    setOriginalMetadata({});
+    setOriginalGps({ lat: "", lon: "", alt: "" });
+    setError(null);
+    setSaveMessage(null);
+    setGpsLat("");
+    setGpsLon("");
+    setGpsLatDms("");
+    setGpsLonDms("");
+    setGpsAltNum("");
+    setGpsAltSuffix("m above sea level");
+    gpsLatRef.current = "";
+    gpsLonRef.current = "";
+    onDropConsumed?.();
+    setLoading(true);
+    invoke<string>("get_metadata_exif", { path: selected })
+      .then((raw) => {
+        const arr = JSON.parse(raw) as Record<string, unknown>[];
+        const obj = arr[0];
+        if (obj && typeof obj === "object") {
+          const entries: Record<string, string> = {};
+          for (const [k, v] of Object.entries(obj)) {
+            entries[k] = v != null ? String(v) : "";
+          }
+          setMetadata(entries);
+          setOriginalMetadata({ ...entries });
+          const gps = initGpsFromMetadata(entries);
+          setGpsLat(gps.latDecimal);
+          setGpsLon(gps.lonDecimal);
+          setGpsLatDms(gps.latDms);
+          setGpsLonDms(gps.lonDms);
+          setGpsAltNum(gps.altNum);
+          setGpsAltSuffix(gps.altSuffix);
+          setOriginalGps({ lat: gps.latDecimal, lon: gps.lonDecimal, alt: gps.altNum });
+          gpsLatRef.current = gps.latDecimal;
+          gpsLonRef.current = gps.lonDecimal;
+        }
+      })
+      .catch((e) => setError(String(e)))
+      .finally(() => setTimeout(() => setLoading(false), 400));
+  }, [droppedPaths, onDropConsumed]);
 
   const pickFile = async () => {
     const selected = await open({
@@ -146,6 +264,8 @@ export function MetadataPanel() {
     if (!selected || typeof selected !== "string") return;
     setPath(selected);
     setMetadata({});
+    setOriginalMetadata({});
+    setOriginalGps({ lat: "", lon: "", alt: "" });
     setError(null);
     setSaveMessage(null);
     setGpsLat("");
@@ -167,6 +287,7 @@ export function MetadataPanel() {
           entries[k] = v != null ? String(v) : "";
         }
         setMetadata(entries);
+        setOriginalMetadata({ ...entries });
         const gps = initGpsFromMetadata(entries);
         setGpsLat(gps.latDecimal);
         setGpsLon(gps.lonDecimal);
@@ -174,13 +295,15 @@ export function MetadataPanel() {
         setGpsLonDms(gps.lonDms);
         setGpsAltNum(gps.altNum);
         setGpsAltSuffix(gps.altSuffix);
+        setOriginalGps({ lat: gps.latDecimal, lon: gps.lonDecimal, alt: gps.altNum });
         gpsLatRef.current = gps.latDecimal;
         gpsLonRef.current = gps.lonDecimal;
       }
     } catch (e) {
       setError(String(e));
+    } finally {
+      setTimeout(() => setLoading(false), 400);
     }
-    setLoading(false);
   };
 
   const updateField = (key: string, value: string) => {
@@ -188,19 +311,33 @@ export function MetadataPanel() {
     setSaveMessage(null);
   };
 
-  const hasGpsCoords = "GPSLatitude" in metadata && "GPSLongitude" in metadata;
-  const hasGpsAlt = "GPSAltitude" in metadata;
-  const hasGps = hasGpsCoords || hasGpsAlt;
-
-  const { editableKeys, readonlyKeys } = useMemo(() => {
+  const { editableKeys, readonlyKeysBySection } = useMemo(() => {
     const allKeys = Object.keys(metadata);
     const editable = EDITABLE_KEYS.filter((k) => k in metadata);
     const editablePresent = new Set(editable);
     const readonly = allKeys.filter((k) => !editablePresent.has(k) && !GPS_KEYS.has(k));
-    return { editableKeys: editable, readonlyKeys: readonly };
+    // Group readonly keys into sections and sort alphabetically within each section
+    const bySection: { title: string; keys: string[] }[] = METADATA_SECTIONS.map((s) => ({ title: s.title, keys: [] }));
+    for (const key of readonly) {
+      const idx = sectionForKey(key);
+      bySection[idx].keys.push(key);
+    }
+    for (const group of bySection) {
+      group.keys.sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
+    }
+    return { editableKeys: editable, readonlyKeysBySection: bySection.filter((g) => g.keys.length > 0) };
   }, [metadata]);
 
-  const hasEditable = hasGps || editableKeys.length > 0;
+  const hasMetadataChanges = useMemo(() => {
+    if (editableKeys.length === 0 && !gpsLat && !gpsLon && !gpsAltNum) return false;
+    for (const key of editableKeys) {
+      if ((metadata[key] ?? "") !== (originalMetadata[key] ?? "")) return true;
+    }
+    if (gpsLat !== originalGps.lat || gpsLon !== originalGps.lon || gpsAltNum !== originalGps.alt) return true;
+    return false;
+  }, [metadata, originalMetadata, originalGps, editableKeys, gpsLat, gpsLon, gpsAltNum]);
+
+  const hasEditable = Object.keys(metadata).length > 0;
 
   const saveMetadata = async () => {
     if (!path) return;
@@ -218,7 +355,8 @@ export function MetadataPanel() {
         const lonNum = parseFloat(lonStr);
         if (latStr !== "" && !Number.isNaN(latNum)) {
           if (latNum < -90 || latNum > 90) {
-            setError("Latitude must be between -90 and 90.");
+            const msg = "Latitude must be between -90 and 90.";
+            setError(msg);
             return;
           }
           const absLatStr = latStr.replace(/^\s*-\s*/, "").trim() || latStr;
@@ -227,7 +365,8 @@ export function MetadataPanel() {
         }
         if (lonStr !== "" && !Number.isNaN(lonNum)) {
           if (lonNum < -180 || lonNum > 180) {
-            setError("Longitude must be between -180 and 180.");
+            const msg = "Longitude must be between -180 and 180.";
+            setError(msg);
             return;
           }
           const absLonStr = lonStr.replace(/^\s*-\s*/, "").trim() || lonStr;
@@ -238,24 +377,82 @@ export function MetadataPanel() {
       if (gpsAltNum.trim()) {
         tags["GPSAltitude"] = gpsAltNum;
       }
+      setSaving(true);
       await invoke("write_metadata", { path, tags });
+      setOriginalMetadata({ ...metadata });
+      setOriginalGps({ lat: gpsLat, lon: gpsLon, alt: gpsAltNum });
+      if (saveMessageTimeoutRef.current !== undefined) {
+        clearTimeout(saveMessageTimeoutRef.current);
+      }
       setSaveMessage("Metadata saved.");
+      saveMessageTimeoutRef.current = setTimeout(() => {
+        setSaveMessage(null);
+        saveMessageTimeoutRef.current = undefined;
+      }, 3000);
     } catch (e) {
       setError(String(e));
+    } finally {
+      setTimeout(() => setSaving(false), 400);
     }
   };
 
   const hasMetadata = Object.keys(metadata).length > 0;
+  const busy = loading || saving;
+
+  useEffect(() => {
+    onBusyChange?.(busy);
+  }, [busy, onBusyChange]);
+
+  useEffect(() => {
+    return () => {
+      if (saveMessageTimeoutRef.current !== undefined) {
+        clearTimeout(saveMessageTimeoutRef.current);
+      }
+    };
+  }, []);
+
+  const clearFile = () => {
+    setPath(null);
+    setMetadata({});
+    setOriginalMetadata({});
+    setOriginalGps({ lat: "", lon: "", alt: "" });
+    setError(null);
+    setSaveMessage(null);
+    setGpsLat("");
+    setGpsLon("");
+    setGpsLatDms("");
+    setGpsLonDms("");
+    setGpsAltNum("");
+    setGpsAltSuffix("m above sea level");
+    gpsLatRef.current = "";
+    gpsLonRef.current = "";
+  };
 
   return (
-    <div className="panel">
+    <div className={`panel panel-metadata ${busy ? "panel-busy" : ""}`}>
       <div className="panel-actions">
-        <button type="button" onClick={pickFile} disabled={loading}>
+        <button type="button" onClick={pickFile} disabled={busy}>
           {loading ? "Loading…" : "Select file"}
         </button>
       </div>
+      {path === null && (
+        <p className="panel-select-hint">
+          Select a file or drag and drop it here
+        </p>
+      )}
       {path && (
-        <p className="panel-files">{basename(path)}</p>
+        <div className="video-file-row">
+          <span className="video-file-row-name">{basename(path)}</span>
+          <button
+            type="button"
+            className="video-file-row-remove"
+            onClick={clearFile}
+            disabled={busy}
+            aria-label={`Remove ${basename(path)} from selection`}
+          >
+            ×
+          </button>
+        </div>
       )}
       {error && (
         <p className="error" style={{ marginTop: 8 }}>{error}</p>
@@ -268,74 +465,76 @@ export function MetadataPanel() {
           {hasEditable && (
             <>
               <div className="panel-actions">
-                <button type="button" className="primary" onClick={saveMetadata}>
-                  Save metadata
+                <button
+                  type="button"
+                  className="primary"
+                  onClick={saveMetadata}
+                  disabled={busy || !hasMetadataChanges}
+                >
+                  {saving ? "Saving…" : "Save metadata"}
                 </button>
               </div>
               <div className="metadata-editor">
-                {hasGpsCoords && (
-                  <>
-                    <label className="metadata-editor-row">
-                      <span className="metadata-editor-key">GPS Latitude</span>
-                      <div className="metadata-gps-field">
-                        <input
-                          type="text"
-                          value={gpsLat}
-                          onChange={(e) => {
-                            const v = e.target.value;
-                            gpsLatRef.current = v;
-                            setGpsLat(v);
-                            setSaveMessage(null);
-                            const n = parseFloat(v);
-                            setGpsLatDms(!isNaN(n) && v.trim() !== "" ? decimalToDms(n, true) : "");
-                          }}
-                          placeholder="e.g. 25.958045"
-                          className="metadata-editor-value"
-                        />
-                        {gpsLatDms && (
-                          <span className="metadata-dms-display">{gpsLatDms}</span>
-                        )}
-                      </div>
-                    </label>
-                    <label className="metadata-editor-row">
-                      <span className="metadata-editor-key">GPS Longitude</span>
-                      <div className="metadata-gps-field">
-                        <input
-                          type="text"
-                          value={gpsLon}
-                          onChange={(e) => {
-                            const v = e.target.value;
-                            gpsLonRef.current = v;
-                            setGpsLon(v);
-                            setSaveMessage(null);
-                            const n = parseFloat(v);
-                            setGpsLonDms(!isNaN(n) && v.trim() !== "" ? decimalToDms(n, false) : "");
-                          }}
-                          placeholder="e.g. 3.228033"
-                          className="metadata-editor-value"
-                        />
-                        {gpsLonDms && (
-                          <span className="metadata-dms-display">{gpsLonDms}</span>
-                        )}
-                      </div>
-                    </label>
-                  </>
-                )}
-                {hasGpsAlt && (
-                  <label className="metadata-editor-row">
-                    <span className="metadata-editor-key">GPS Altitude</span>
-                    <span className="metadata-altitude-field">
-                      <input
-                        type="number"
-                        value={gpsAltNum}
-                        onChange={(e) => { setGpsAltNum(e.target.value); setSaveMessage(null); }}
-                        className="metadata-editor-value"
-                        step="any"
-                      />
-                      <span className="metadata-altitude-suffix">{gpsAltSuffix}</span>
-                    </span>
-                  </label>
-                )}
+                <label className="metadata-editor-row">
+                  <span className="metadata-editor-key">GPS Latitude</span>
+                  <div className="metadata-gps-field">
+                    <input
+                      type="text"
+                      value={gpsLat}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        gpsLatRef.current = v;
+                        setGpsLat(v);
+                        setSaveMessage(null);
+                        const n = parseFloat(v);
+                        setGpsLatDms(!isNaN(n) && v.trim() !== "" ? decimalToDms(n, true) : "");
+                      }}
+                      placeholder="e.g. 25.958045"
+                      className="metadata-editor-value"
+                      disabled={busy}
+                    />
+                    {gpsLatDms && (
+                      <span className="metadata-dms-display">{gpsLatDms}</span>
+                    )}
+                  </div>
+                </label>
+                <label className="metadata-editor-row">
+                  <span className="metadata-editor-key">GPS Longitude</span>
+                  <div className="metadata-gps-field">
+                    <input
+                      type="text"
+                      value={gpsLon}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        gpsLonRef.current = v;
+                        setGpsLon(v);
+                        setSaveMessage(null);
+                        const n = parseFloat(v);
+                        setGpsLonDms(!isNaN(n) && v.trim() !== "" ? decimalToDms(n, false) : "");
+                      }}
+                      placeholder="e.g. 3.228033"
+                      className="metadata-editor-value"
+                      disabled={busy}
+                    />
+                    {gpsLonDms && (
+                      <span className="metadata-dms-display">{gpsLonDms}</span>
+                    )}
+                  </div>
+                </label>
+                <label className="metadata-editor-row">
+                  <span className="metadata-editor-key">GPS Altitude</span>
+                  <span className="metadata-altitude-field">
+                    <input
+                      type="number"
+                      value={gpsAltNum}
+                      onChange={(e) => { setGpsAltNum(e.target.value); setSaveMessage(null); }}
+                      className="metadata-editor-value"
+                      step="any"
+                      disabled={busy}
+                    />
+                    <span className="metadata-altitude-suffix">{gpsAltSuffix}</span>
+                  </span>
+                </label>
                 {editableKeys.map((key) => (
                   <label key={key} className="metadata-editor-row">
                     <span className="metadata-editor-key">{key}</span>
@@ -344,23 +543,29 @@ export function MetadataPanel() {
                       value={metadata[key]}
                       onChange={(e) => updateField(key, e.target.value)}
                       className="metadata-editor-value"
+                      disabled={busy}
                     />
                   </label>
                 ))}
               </div>
             </>
           )}
-          {readonlyKeys.length > 0 && (
+          {readonlyKeysBySection.length > 0 && (
             <>
               <h3 className="metadata-section-heading">All metadata</h3>
-              <div className="metadata-readonly">
-                {readonlyKeys.map((key) => (
-                  <div key={key} className="metadata-editor-row">
-                    <span className="metadata-editor-key">{key}</span>
-                    <span className="metadata-readonly-value">{metadata[key]}</span>
+              {readonlyKeysBySection.map(({ title, keys }) => (
+                <div key={title} className="metadata-readonly-section">
+                  <h4 className="metadata-subsection-heading">{title}</h4>
+                  <div className="metadata-readonly">
+                    {keys.map((key) => (
+                      <div key={key} className="metadata-editor-row">
+                        <span className="metadata-editor-key">{key}</span>
+                        <span className="metadata-readonly-value">{metadata[key]}</span>
+                      </div>
+                    ))}
                   </div>
-                ))}
-              </div>
+                </div>
+              ))}
             </>
           )}
         </>

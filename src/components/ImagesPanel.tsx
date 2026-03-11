@@ -1,32 +1,17 @@
-import { useState, useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
-import { invoke } from "@tauri-apps/api/core";
-import { dirname, getOutputPath as buildOutputPath } from "../utils";
+import { invoke, convertFileSrc } from "@tauri-apps/api/core";
+import { basename, dirname, getOutputPath as buildOutputPath } from "../utils";
 
 const FORMATS = [
 	{ id: "png", label: "PNG" },
 	{ id: "webp", label: "WebP" },
 	{ id: "avif", label: "AVIF" },
 	{ id: "jpg", label: "JPEG" },
-	{ id: "tiff", label: "TIFF" },
-	{ id: "bmp", label: "BMP" },
 ] as const;
 
-type AnchorId = "nw" | "n" | "ne" | "w" | "c" | "e" | "sw" | "s" | "se";
-
-const ANCHOR_ORDER: AnchorId[] = [
-	"nw",
-	"n",
-	"ne",
-	"w",
-	"c",
-	"e",
-	"sw",
-	"s",
-	"se",
-];
-
 interface ImagesPanelProps {
+	isActive?: boolean;
 	onSelectionChange?: (
 		files: string[],
 		defaultOutputDir: string | null,
@@ -34,106 +19,61 @@ interface ImagesPanelProps {
 	exiftoolAvailable?: boolean;
 	droppedPaths?: string[] | null;
 	onDropConsumed?: () => void;
-}
-
-interface ImageDimensions {
-	width: number;
-	height: number;
+	onBusyChange?: (busy: boolean) => void;
+	focusedPath?: string | null;
+	onFocusImage?: (path: string | null) => void;
 }
 
 export function ImagesPanel({
+	isActive = true,
 	onSelectionChange,
 	exiftoolAvailable = true,
 	droppedPaths,
 	onDropConsumed,
+	onBusyChange,
+	focusedPath = null,
+	onFocusImage,
 }: ImagesPanelProps) {
 	const [inputPaths, setInputPaths] = useState<string[]>([]);
 	const [outputDir, setOutputDir] = useState<string | null>(null);
 	const [format, setFormat] = useState<string>("webp");
 	const [quality, setQuality] = useState(80);
-	const [resizeWidth, setResizeWidth] = useState("");
-	const [resizeHeight, setResizeHeight] = useState("");
-	const [anchor, setAnchor] = useState<AnchorId>("c");
-	const [relativeChange, setRelativeChange] = useState(false);
-	const [currentDimensions, setCurrentDimensions] =
-		useState<ImageDimensions | null>(null);
-	const [dimensionsError, setDimensionsError] = useState<string | null>(null);
 	const [running, setRunning] = useState(false);
-	const [log, setLog] = useState<{ id: number; message: string }[]>([]);
-	const nextLogIdRef = useRef(0);
-	const lastFetchedPathRef = useRef<string | null>(null);
-	const fetchIdRef = useRef(0);
-	const isMountedRef = useRef(true);
-	useEffect(() => {
-		isMountedRef.current = true;
-		return () => {
-			isMountedRef.current = false;
-		};
-	}, []);
+	const [convertedPaths, setConvertedPaths] = useState<string[]>([]);
+	const [showConvertSuccess, setShowConvertSuccess] = useState(false);
+	const [errorMessage, setErrorMessage] = useState<string | null>(null);
+	const convertSuccessTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
 	useEffect(() => {
 		if (droppedPaths?.length) {
 			setInputPaths(droppedPaths);
+			setErrorMessage(null);
+			onDropConsumed?.();
 		}
-	}, [droppedPaths]);
+	}, [droppedPaths, onDropConsumed]);
 
 	useEffect(() => {
-		if (!onSelectionChange) return;
+		if (!isActive || !onSelectionChange) return;
 		const defaultDir =
 			outputDir ?? (inputPaths[0] ? dirname(inputPaths[0]) : null);
 		onSelectionChange(inputPaths, defaultDir);
-	}, [inputPaths, outputDir, onSelectionChange]);
+	}, [isActive, inputPaths, outputDir, onSelectionChange]);
 
-	useEffect(() => {
-		// Prefer dropped paths when present so consecutive drops each update width/height
-		const pathsToUse =
-			(droppedPaths?.length ? droppedPaths : inputPaths) ?? [];
-		const pathToFetch = pathsToUse[0] ?? null;
-		const lastFetched = lastFetchedPathRef.current;
-		const skipSamePath = pathToFetch !== null && pathToFetch === lastFetched;
+	const pathsToUse = (droppedPaths?.length ? droppedPaths : inputPaths) ?? [];
 
-		if (pathsToUse.length === 0) {
-			lastFetchedPathRef.current = null;
-			setCurrentDimensions(null);
-			setDimensionsError(null);
-			setResizeWidth("");
-			setResizeHeight("");
-			if (droppedPaths?.length) onDropConsumed?.();
-			return;
+	const clearConvertSuccessTimer = () => {
+		if (convertSuccessTimeoutRef.current !== undefined) {
+			clearTimeout(convertSuccessTimeoutRef.current);
+			convertSuccessTimeoutRef.current = undefined;
 		}
-		if (skipSamePath) {
-			if (droppedPaths?.length) onDropConsumed?.();
-			return;
-		}
-		lastFetchedPathRef.current = pathToFetch;
-		const thisFetchId = ++fetchIdRef.current;
-		setDimensionsError(null);
-		invoke<ImageDimensions>("get_image_dimensions", { path: pathToFetch })
-			.then((d) => {
-				if (
-					isMountedRef.current &&
-					thisFetchId === fetchIdRef.current &&
-					lastFetchedPathRef.current === pathToFetch
-				) {
-					setCurrentDimensions(d);
-					setResizeWidth(String(d.width));
-					setResizeHeight(String(d.height));
-				}
-			})
-			.catch((e) => {
-				if (
-					isMountedRef.current &&
-					thisFetchId === fetchIdRef.current &&
-					lastFetchedPathRef.current === pathToFetch
-				) {
-					setCurrentDimensions(null);
-					setDimensionsError(String(e));
-					setResizeWidth("");
-					setResizeHeight("");
-				}
-			});
-		if (droppedPaths?.length) onDropConsumed?.();
-	}, [inputPaths, droppedPaths, onDropConsumed]);
+		setShowConvertSuccess(false);
+	};
+
+	const removeFromSelection = (path: string) => {
+		setInputPaths((prev) => prev.filter((p) => p !== path));
+		setConvertedPaths((prev) => prev.filter((p) => p !== path));
+		clearConvertSuccessTimer();
+	};
 
 	const pickFiles = async () => {
 		const selected = await open({
@@ -149,7 +89,6 @@ export function ImagesPanel({
 						"webp",
 						"avif",
 						"gif",
-						"bmp",
 						"heic",
 						"heif",
 					],
@@ -158,11 +97,13 @@ export function ImagesPanel({
 		});
 		if (selected) {
 			const paths = Array.isArray(selected) ? selected : [selected];
-			setInputPaths(
-				paths.map((p) =>
-					typeof p === "string" ? p : (p as { path: string }).path,
-				),
+			const pathStrings = paths.map((p) =>
+				typeof p === "string" ? p : (p as { path: string }).path,
 			);
+			setInputPaths(pathStrings);
+			setConvertedPaths([]);
+			setErrorMessage(null);
+			clearConvertSuccessTimer();
 		}
 	};
 
@@ -176,185 +117,236 @@ export function ImagesPanel({
 		}
 	};
 
-	const parseResizeNum = (s: string): number | null => {
-		const n = parseInt(s.trim(), 10);
-		return s.trim() === "" || Number.isNaN(n) ? null : n;
-	};
-
 	const runConvert = async () => {
-		if (inputPaths.length === 0) {
-			setLog((l) => [...l, { id: nextLogIdRef.current++, message: "Select at least one image." }]);
-			return;
-		}
-		let width: number | null = parseResizeNum(resizeWidth);
-		let height: number | null = parseResizeNum(resizeHeight);
-		if (
-			relativeChange &&
-			currentDimensions &&
-			(width != null || height != null)
-		) {
-			const pctW =
-				width != null ? (width / 100) * currentDimensions.width : null;
-			const pctH =
-				height != null ? (height / 100) * currentDimensions.height : null;
-			width = pctW != null ? Math.round(pctW) : null;
-			height = pctH != null ? Math.round(pctH) : null;
-		}
+		if (pathsToUse.length === 0) return;
 		setRunning(true);
-		setLog((l) => [...l, { id: nextLogIdRef.current++, message: `Converting ${inputPaths.length} image(s)...` }]);
-		let ok = 0;
-		for (const input of inputPaths) {
+		setConvertedPaths([]);
+		setErrorMessage(null);
+		clearConvertSuccessTimer();
+		const succeeded: string[] = [];
+		for (const input of pathsToUse) {
 			const output = buildOutputPath(input, outputDir, format);
 			try {
-				const actualOutput = await invoke<string>("convert_image", {
+				await invoke<string>("convert_image", {
 					inputPath: input,
 					outputPath: output,
 					format,
-					quality: format === "png" || format === "bmp" ? null : quality,
-					width: width ?? null,
-					height: height ?? null,
-					anchor,
+					quality: format === "png" ? null : quality,
+					width: null,
+					height: null,
+					anchor: "c",
+					trim: null,
+					margin: null,
 				});
-				setLog((l) => [...l, { id: nextLogIdRef.current++, message: `OK: ${input} → ${actualOutput}` }]);
-				ok += 1;
+				succeeded.push(input);
+				setConvertedPaths((prev) => [...prev, input]);
 			} catch (e) {
-				setLog((l) => [...l, { id: nextLogIdRef.current++, message: `Error: ${input} - ${e}` }]);
+				const msg = e instanceof Error ? e.message : String(e);
+				setErrorMessage(`${basename(input)}: ${msg}`);
+				break;
 			}
 		}
-		setLog((l) => [...l, { id: nextLogIdRef.current++, message: `Done. ${ok}/${inputPaths.length} converted.` }]);
 		setRunning(false);
+		if (succeeded.length > 0) {
+			if (convertSuccessTimeoutRef.current !== undefined) {
+				clearTimeout(convertSuccessTimeoutRef.current);
+			}
+			setShowConvertSuccess(true);
+			convertSuccessTimeoutRef.current = setTimeout(() => {
+				setShowConvertSuccess(false);
+				convertSuccessTimeoutRef.current = undefined;
+			}, 3000);
+		}
 	};
 
+	useEffect(() => {
+		return () => {
+			if (convertSuccessTimeoutRef.current !== undefined) {
+				clearTimeout(convertSuccessTimeoutRef.current);
+			}
+		};
+	}, []);
+
+	const busy = running;
+
+	useEffect(() => {
+		onBusyChange?.(busy);
+	}, [busy, onBusyChange]);
+
+	const effectiveOutputDir =
+		outputDir ?? (pathsToUse[0] ? dirname(pathsToUse[0]) : null);
+
 	return (
-		<div className="panel">
-			{running && (
-				<div className="panel-busy-overlay" aria-live="polite">
-					<div className="spinner" aria-hidden="true" />
-					<span>Converting…</span>
-				</div>
-			)}
+		<div className={`panel ${busy ? "panel-busy" : ""}`}>
 			<div className="panel-actions">
-				<button type="button" onClick={pickFiles} disabled={running}>
+				<button type="button" onClick={pickFiles} disabled={busy}>
 					Select images
 				</button>
-				<button type="button" onClick={pickOutputDir} disabled={running}>
-					Output folder
-				</button>
 			</div>
+			{pathsToUse.length === 0 && (
+				<p className="panel-select-hint">
+					Select one or more images or drag and drop them here
+				</p>
+			)}
 			{!exiftoolAvailable && (
 				<p className="panel-exiftool-warning">
 					exiftool is required for image conversion (EXIF preservation). Install
 					with: <code>brew install exiftool</code>
 				</p>
 			)}
-			{inputPaths.length > 0 && (
-				<p className="panel-files">{inputPaths.length} file(s) selected</p>
-			)}
-			{dimensionsError && (
-				<p className="panel-exiftool-warning" role="alert">
-					Could not read dimensions: {dimensionsError}
-				</p>
-			)}
-			<div className="panel-options">
-				<label>
-					Format
-					<select
-						value={format}
-						onChange={(e) => setFormat(e.target.value)}
-						disabled={running}
-					>
-						{FORMATS.map((f) => (
-							<option key={f.id} value={f.id}>
-								{f.label}
-							</option>
-						))}
-					</select>
-				</label>
-				{format !== "png" && format !== "bmp" && (
-					<label>
-						Quality (0–100)
-						<input
-							type="range"
-							min={0}
-							max={100}
-							value={quality}
-							onChange={(e) => setQuality(Number(e.target.value))}
-							disabled={running}
-						/>
-						<span>{quality}</span>
-					</label>
-				)}
-				<div className="resize-section">
-					<label className="resize-section-row">
-						<span className="resize-label">Relative change</span>
+			{pathsToUse.length > 0 && (
+				<>
+					<ul className="image-list" aria-label="Selected images">
+						{pathsToUse.map((filePath) => {
+							const isFocused = filePath === focusedPath;
+							const isConverted = convertedPaths.includes(filePath);
+							return (
+								<li
+									key={filePath}
+									className={`image-list-row ${isFocused ? "image-list-row-focused" : ""} ${isConverted ? "image-list-row-converted" : ""}`}
+								>
+									<button
+										type="button"
+										className="image-list-row-button"
+										onClick={() => onFocusImage?.(filePath)}
+										aria-pressed={isFocused}
+										aria-label={`View details for ${basename(filePath)}`}
+									>
+										<span className="image-list-thumb">
+											<img
+												src={convertFileSrc(filePath)}
+												alt=""
+												className="image-list-thumb-img"
+											/>
+										</span>
+										<span className="image-list-name">
+											{basename(filePath)}
+										</span>
+									</button>
+									{isConverted && (
+										<span
+											className="image-list-converted-check"
+											role="img"
+											aria-label={`${basename(filePath)} converted successfully`}
+										>
+											<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+												<title>Converted</title>
+												<polyline points="20 6 9 17 4 12" />
+											</svg>
+										</span>
+									)}
+									<button
+										type="button"
+										className="image-list-remove"
+										onClick={(e) => {
+											e.stopPropagation();
+											removeFromSelection(filePath);
+										}}
+										aria-label={`Remove ${basename(filePath)} from selection`}
+									>
+										×
+									</button>
+								</li>
+							);
+						})}
+					</ul>
+					<div className="panel-options panel-options-below-list">
+						<div
+							className={`option-list ${running ? "option-list-disabled" : ""}`}
+							aria-disabled={running}
+						>
+							<div className="option-list-header">Format</div>
+							<div
+								className="option-list-options"
+								role="listbox"
+								aria-label="Format"
+								aria-activedescendant={format ? `format-option-${format}` : undefined}
+								tabIndex={0}
+							>
+								{FORMATS.map((f) => {
+									const isSelected = format === f.id;
+									return (
+										<div
+											key={f.id}
+											id={`format-option-${f.id}`}
+											className={`option-list-option ${isSelected ? "selected" : ""}`}
+											role="option"
+											aria-selected={isSelected}
+											tabIndex={isSelected ? 0 : -1}
+											onClick={() => !running && setFormat(f.id)}
+											onKeyDown={(e) => {
+												if (running) return;
+												if (e.key === "Enter" || e.key === " ") {
+													e.preventDefault();
+													setFormat(f.id);
+												}
+											}}
+										>
+											<span className="option-list-radio" aria-hidden />
+											<span className="option-list-option-label">{f.label}</span>
+										</div>
+									);
+								})}
+							</div>
+						</div>
+						{format !== "png" && (
+							<label>
+								Quality (0–100)
+								<input
+									type="range"
+									min={0}
+									max={100}
+									value={quality}
+									onChange={(e) => setQuality(Number(e.target.value))}
+									disabled={running}
+								/>
+								<span>{quality}</span>
+							</label>
+						)}
+						<div className="panel-output-folder">
+							<span className="panel-output-folder-label">OUTPUT FOLDER</span>
+							<span className="panel-output-folder-value">
+								{effectiveOutputDir ?? "—"}
+							</span>
+							<button
+								type="button"
+								onClick={pickOutputDir}
+								disabled={busy}
+								className="panel-output-folder-button"
+							>
+								Choose…
+							</button>
+						</div>
+					</div>
+					{errorMessage && (
+						<p className="panel-error-message" role="alert">
+							{errorMessage}
+						</p>
+					)}
+					<div className="panel-actions panel-actions-convert">
 						<button
 							type="button"
-							role="switch"
-							aria-checked={relativeChange}
-							className={`toggle ${relativeChange ? "toggle-on" : ""}`}
-							onClick={() => setRelativeChange((v) => !v)}
-							disabled={running}
-						/>
-					</label>
-					<div className="resize-width-height-row">
-						<label className="resize-field">
-							<span className="resize-label">Width</span>
-							<input
-								type="text"
-								inputMode="numeric"
-								placeholder="auto"
-								value={resizeWidth}
-								onChange={(e) => setResizeWidth(e.target.value)}
-								disabled={running}
-								className="resize-input"
-							/>
-						</label>
-						<label className="resize-field">
-							<span className="resize-label">Height</span>
-							<input
-								type="text"
-								inputMode="numeric"
-								placeholder="auto"
-								value={resizeHeight}
-								onChange={(e) => setResizeHeight(e.target.value)}
-								disabled={running}
-								className="resize-input"
-							/>
-						</label>
+							className={running ? "is-converting" : undefined}
+							onClick={runConvert}
+							disabled={busy || pathsToUse.length === 0 || !exiftoolAvailable}
+							aria-live={running ? "polite" : undefined}
+						>
+							{running ? (
+								<>
+									<span className="convert-indicator-spinner" aria-hidden />
+									Converting…
+								</>
+							) : (
+								"Convert"
+							)}
+						</button>
+						{!running && showConvertSuccess && convertedPaths.length > 0 && !errorMessage && (
+							<p className="convert-success-message">
+								Converted {convertedPaths.length} image{convertedPaths.length === 1 ? "" : "s"} successfully.
+							</p>
+						)}
 					</div>
-					<fieldset className="resize-section-row" aria-label="Resize anchor">
-						<legend className="resize-label">Anchor</legend>
-						<div className="anchor-grid">
-							{ANCHOR_ORDER.map((id) => (
-								<button
-									key={id}
-									type="button"
-									className={`anchor-cell ${anchor === id ? "anchor-cell-selected" : ""}`}
-									onClick={() => setAnchor(id)}
-									disabled={running}
-									aria-pressed={anchor === id}
-									aria-label={id}
-								/>
-							))}
-						</div>
-					</fieldset>
-				</div>
-			</div>
-			<div className="panel-actions">
-				<button
-					type="button"
-					onClick={runConvert}
-					disabled={running || inputPaths.length === 0 || !exiftoolAvailable}
-				>
-					{running ? "Converting…" : "Convert"}
-				</button>
-			</div>
-			{log.length > 0 && (
-				<div className="panel-log">
-					{log.map((entry) => (
-						<div key={entry.id}>{entry.message}</div>
-					))}
-				</div>
+				</>
 			)}
 		</div>
 	);

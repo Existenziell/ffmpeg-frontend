@@ -6,7 +6,6 @@ export const IMAGE_EXTENSIONS = [
   "webp",
   "avif",
   "gif",
-  "bmp",
   "heic",
   "heif",
 ] as const;
