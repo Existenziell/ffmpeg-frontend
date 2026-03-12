@@ -6,6 +6,8 @@ use crate::utils;
 #[derive(serde::Deserialize)]
 struct FfprobeFormat {
     duration: Option<String>,
+    format_name: Option<String>,
+    bit_rate: Option<String>,
 }
 
 #[derive(serde::Deserialize)]
@@ -24,6 +26,8 @@ struct FfprobeOutput {
 pub struct VideoInfo {
     pub duration_sec: f64,
     pub fps: f64,
+    pub format_name: Option<String>,
+    pub bit_rate: Option<u64>,
 }
 
 pub(crate) fn parse_fps(r_frame_rate: &str) -> f64 {
@@ -62,9 +66,9 @@ pub(crate) fn get_video_info_sync(path: String) -> Result<VideoInfo, String> {
         .read_to_string(&mut s)
         .map_err(|e| e.to_string())?;
     let data: FfprobeOutput = serde_json::from_str(&s).map_err(|e| e.to_string())?;
-    let duration_sec = data
-        .format
-        .and_then(|f| f.duration)
+    let format = data.format.as_ref();
+    let duration_sec = format
+        .and_then(|f| f.duration.as_ref())
         .and_then(|d| d.parse::<f64>().ok())
         .unwrap_or(0.0);
     let fps = data
@@ -75,9 +79,15 @@ pub(crate) fn get_video_info_sync(path: String) -> Result<VideoInfo, String> {
         .and_then(|s| s.r_frame_rate)
         .map(|r| parse_fps(&r))
         .unwrap_or(30.0);
+    let format_name = format.and_then(|f| f.format_name.clone());
+    let bit_rate = format
+        .and_then(|f| f.bit_rate.as_ref())
+        .and_then(|b| b.parse::<u64>().ok());
     Ok(VideoInfo {
         duration_sec,
         fps,
+        format_name,
+        bit_rate,
     })
 }
 
@@ -93,7 +103,7 @@ fn convert_video_sync(
     output_path: String,
     fade_in_sec: f64,
     fade_out_sec: f64,
-    _output_format: Option<String>,
+    output_format: Option<String>,
 ) -> Result<String, String> {
     let output_path = utils::unique_output_path(&output_path);
 
@@ -143,6 +153,22 @@ fn convert_video_sync(
 
     if !af.is_empty() {
         cmd.arg("-af").arg(&af);
+    }
+
+    if let Some(ref fmt) = output_format {
+        match fmt.as_str() {
+            "webm" => {
+                cmd.arg("-c:v").arg("libvpx-vp9").arg("-c:a").arg("libopus");
+                cmd.arg("-f").arg("webm");
+            }
+            "mkv" => {
+                cmd.arg("-f").arg("matroska");
+            }
+            "mov" => {
+                cmd.arg("-f").arg("mov");
+            }
+            _ => {}
+        }
     }
 
     cmd.arg("-map_metadata").arg("0");

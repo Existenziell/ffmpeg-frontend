@@ -5,6 +5,9 @@ import {
   stem,
   getOutputPath,
   splitPathsByType,
+  formatFileSize,
+  formatAltitude,
+  formatGpsLine,
 } from "@/utils";
 
 describe("dirname", () => {
@@ -134,5 +137,95 @@ describe("splitPathsByType", () => {
     const { imagePaths, videoPaths } = splitPathsByType([]);
     expect(imagePaths).toEqual([]);
     expect(videoPaths).toEqual([]);
+  });
+});
+
+describe("formatFileSize", () => {
+  it("formats bytes", () => {
+    expect(formatFileSize(0)).toBe("0 B");
+    expect(formatFileSize(500)).toBe("500 B");
+  });
+
+  it("formats KB", () => {
+    expect(formatFileSize(1024)).toBe("1.0 KB");
+    expect(formatFileSize(1536)).toBe("1.5 KB");
+  });
+
+  it("formats MB and GB", () => {
+    expect(formatFileSize(1024 * 1024)).toBe("1.0 MB");
+    expect(formatFileSize(1024 * 1024 * 1024)).toBe("1.0 GB");
+  });
+
+  it("returns empty string for invalid input", () => {
+    expect(formatFileSize(-1)).toBe("");
+    expect(formatFileSize(Number.NaN)).toBe("");
+  });
+});
+
+describe("formatAltitude", () => {
+  it("formats numeric altitude with explicit above ref", () => {
+    expect(formatAltitude({ GPSAltitude: "123.5", GPSAltitudeRef: "0" })).toBe(
+      "123.5 m above sea level",
+    );
+    expect(formatAltitude({ GPSAltitude: "0", GPSAltitudeRef: "0" })).toBe(
+      "0.0 m above sea level",
+    );
+  });
+
+  it("formats numeric altitude with no ref (suffix m only)", () => {
+    expect(formatAltitude({ GPSAltitude: "123.5" })).toBe("123.5 m");
+  });
+
+  it("formats altitude below sea level", () => {
+    expect(formatAltitude({ GPSAltitude: "10", GPSAltitudeRef: "1" })).toBe(
+      "10.0 m below sea level",
+    );
+  });
+
+  it("returns null when GPSAltitude is missing or empty", () => {
+    expect(formatAltitude({})).toBe(null);
+    expect(formatAltitude({ GPSAltitude: "  " })).toBe(null);
+  });
+
+  it("passes through non-numeric value with suffix", () => {
+    expect(formatAltitude({ GPSAltitude: "unknown" })).toBe("unknown m");
+  });
+});
+
+describe("formatGpsLine", () => {
+  it("formats decimal latitude", () => {
+    const exif = { GPSLatitude: "48.123", GPSLatitudeRef: "N" };
+    expect(formatGpsLine(exif, "GPSLatitude", "GPSLatitudeRef", true)).toContain(
+      "48.123",
+    );
+    expect(formatGpsLine(exif, "GPSLatitude", "GPSLatitudeRef", true)).toContain(
+      "N",
+    );
+  });
+
+  it("formats decimal longitude (absolute value + W ref)", () => {
+    const exif = { GPSLongitude: "3.456", GPSLongitudeRef: "W" };
+    const result = formatGpsLine(
+      exif,
+      "GPSLongitude",
+      "GPSLongitudeRef",
+      false,
+    );
+    expect(result).toContain("-3.456");
+    expect(result).toContain("W");
+  });
+
+  it("returns null when coordinate is missing", () => {
+    expect(
+      formatGpsLine({}, "GPSLatitude", "GPSLatitudeRef", true),
+    ).toBe(null);
+    expect(
+      formatGpsLine(
+        { GPSLatitude: "  " },
+        "GPSLatitude",
+        "GPSLatitudeRef",
+        true,
+      ),
+    ).toBe(null);
   });
 });

@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { invoke, convertFileSrc } from "@tauri-apps/api/core";
+import { IconCheck } from "@/components/Icons";
+import type { ImagesPanelProps } from "@/types";
 import { basename, dirname, getOutputPath as buildOutputPath } from "@/utils";
 
 const FORMATS = [
@@ -9,20 +11,6 @@ const FORMATS = [
 	{ id: "avif", label: "AVIF" },
 	{ id: "jpg", label: "JPEG" },
 ] as const;
-
-interface ImagesPanelProps {
-	isActive?: boolean;
-	onSelectionChange?: (
-		files: string[],
-		defaultOutputDir: string | null,
-	) => void;
-	exiftoolAvailable?: boolean;
-	droppedPaths?: string[] | null;
-	onDropConsumed?: () => void;
-	onBusyChange?: (busy: boolean) => void;
-	focusedPath?: string | null;
-	onFocusImage?: (path: string | null) => void;
-}
 
 export function ImagesPanel({
 	isActive = true,
@@ -229,10 +217,7 @@ export function ImagesPanel({
 											role="img"
 											aria-label={`${basename(filePath)} converted successfully`}
 										>
-											<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-												<title>Converted</title>
-												<polyline points="20 6 9 17 4 12" />
-											</svg>
+											<IconCheck />
 										</span>
 									)}
 									<button

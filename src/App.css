@@ -254,7 +254,7 @@ body {
 .info-panel-detail {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 6px;
 }
 
 .info-panel-detail-preview-wrap {
@@ -292,6 +292,7 @@ body {
   color: var(--text);
   margin: 0;
   word-break: break-all;
+  margin-top: 10px;
 }
 
 .info-panel-detail-meta {

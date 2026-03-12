@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { invoke } from "@tauri-apps/api/core";
+import type { MetadataPanelProps } from "@/types";
 import { basename } from "@/utils";
-import { decimalToDms, isNegativeRef, parseDmsToDecimal } from "@/gps";
+import { decimalToDms, isNegativeRef, parseDmsToDecimal } from "@/utils";
 
 const GPS_KEYS = new Set([
   "GPSLatitude", "GPSLongitude", "GPSAltitude",
@@ -164,12 +165,6 @@ function initGpsFromMetadata(meta: Record<string, string>) {
   }
 
   return { latDecimal, lonDecimal, latDms, lonDms, altNum, altSuffix };
-}
-
-interface MetadataPanelProps {
-  droppedPaths?: string[] | null;
-  onDropConsumed?: () => void;
-  onBusyChange?: (busy: boolean) => void;
 }
 
 export function MetadataPanel({ droppedPaths, onDropConsumed, onBusyChange }: MetadataPanelProps) {

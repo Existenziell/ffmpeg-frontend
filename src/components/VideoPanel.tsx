@@ -1,14 +1,14 @@
 import { useState, useEffect, useRef } from "react";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { invoke } from "@tauri-apps/api/core";
+import { VIDEO_OUTPUT_FORMATS } from "@/constants";
+import type { VideoPanelProps } from "@/types";
 import { dirname, basename, stem } from "@/utils";
 
-interface VideoPanelProps {
-  isActive?: boolean;
-  onSelectionChange?: (files: string[], defaultOutputDir: string | null) => void;
-  droppedPaths?: string[] | null;
-  onDropConsumed?: () => void;
-  onBusyChange?: (busy: boolean) => void;
+function getDefaultOutputPath(inputPath: string, formatId: string): string {
+  const format = VIDEO_OUTPUT_FORMATS.find((f) => f.id === formatId);
+  const ext = format?.ext ?? "mp4";
+  return `${dirname(inputPath)}/${stem(inputPath)}_faded.${ext}`;
 }
 
 export function VideoPanel({
@@ -20,6 +20,8 @@ export function VideoPanel({
 }: VideoPanelProps) {
   const [inputPath, setInputPath] = useState<string | null>(null);
   const [outputPath, setOutputPath] = useState<string | null>(null);
+  const [outputFormat, setOutputFormat] = useState<string>("mp4");
+  const [fadeEnabled, setFadeEnabled] = useState(false);
   const [fadeIn, setFadeIn] = useState(1);
   const [fadeOut, setFadeOut] = useState(1);
   const [duration, setDuration] = useState<number | null>(null);
@@ -33,11 +35,11 @@ export function VideoPanel({
     if (droppedPaths?.length) {
       const path = droppedPaths[0];
       setInputPath(path);
-      setOutputPath(`${dirname(path)}/${stem(path)}_faded.mp4`);
+      setOutputPath(getDefaultOutputPath(path, outputFormat));
       setErrorMessage(null);
       onDropConsumed?.();
     }
-  }, [droppedPaths, onDropConsumed]);
+  }, [droppedPaths, onDropConsumed, outputFormat]);
 
   useEffect(() => {
     if (!inputPath) {
@@ -74,6 +76,13 @@ export function VideoPanel({
     onSelectionChange(inputPath ? [inputPath] : [], defaultDir);
   }, [isActive, inputPath, outputPath, onSelectionChange]);
 
+  const handleOutputFormatChange = (formatId: string) => {
+    setOutputFormat(formatId);
+    if (inputPath) {
+      setOutputPath(getDefaultOutputPath(inputPath, formatId));
+    }
+  };
+
   const pickFile = async () => {
     const selected = await open({
       multiple: false,
@@ -84,14 +93,16 @@ export function VideoPanel({
     });
     if (selected && typeof selected === "string") {
       setInputPath(selected);
-      setOutputPath(selected.replace(/\.[^/.]+$/, "") + "_faded.mp4");
+      setOutputPath(getDefaultOutputPath(selected, outputFormat));
       setErrorMessage(null);
     }
   };
 
   const pickOutput = async () => {
+    const format = VIDEO_OUTPUT_FORMATS.find((f) => f.id === outputFormat);
+    const ext = format?.ext ?? "mp4";
     const selected = await save({
-      filters: [{ name: "Video", extensions: ["mp4"] }],
+      filters: [{ name: "Video", extensions: [ext] }],
     });
     if (selected) {
       setOutputPath(selected);
@@ -107,9 +118,9 @@ export function VideoPanel({
       await invoke<string>("convert_video", {
         inputPath: inputPath,
         outputPath: outputPath,
-        fadeInSec: Number(fadeIn),
-        fadeOutSec: Number(fadeOut),
-        outputFormat: null,
+        fadeInSec: fadeEnabled ? Number(fadeIn) : 0,
+        fadeOutSec: fadeEnabled ? Number(fadeOut) : 0,
+        outputFormat: outputFormat,
       });
     } catch (e) {
       setErrorMessage(e instanceof Error ? e.message : String(e));
@@ -158,30 +169,85 @@ export function VideoPanel({
           </div>
           <div className="panel-options panel-options-below-list">
             <div className="panel-fade-row">
-              <label>
-                Fade in (seconds)
+              <label className="panel-option-checkbox">
                 <input
-                  type="number"
-                  min={0}
-                  step={0.5}
-                  value={fadeIn}
-                  onChange={(e) => setFadeIn(Number(e.target.value))}
+                  type="checkbox"
+                  checked={fadeEnabled}
+                  onChange={(e) => setFadeEnabled(e.target.checked)}
                   disabled={busy}
-                  className="panel-input-narrow"
                 />
+                Add Fade in/out
               </label>
-              <label>
-                Fade out (seconds)
-                <input
-                  type="number"
-                  min={0}
-                  step={0.5}
-                  value={fadeOut}
-                  onChange={(e) => setFadeOut(Number(e.target.value))}
-                  disabled={busy}
-                  className="panel-input-narrow"
-                />
-              </label>
+              {fadeEnabled && (
+                <>
+                  <label>
+                    Fade in (seconds)
+                    <input
+                      type="number"
+                      min={0}
+                      step={0.5}
+                      value={fadeIn}
+                      onChange={(e) => setFadeIn(Number(e.target.value))}
+                      disabled={busy}
+                      className="panel-input-narrow"
+                    />
+                  </label>
+                  <label>
+                    Fade out (seconds)
+                    <input
+                      type="number"
+                      min={0}
+                      step={0.5}
+                      value={fadeOut}
+                      onChange={(e) => setFadeOut(Number(e.target.value))}
+                      disabled={busy}
+                      className="panel-input-narrow"
+                    />
+                  </label>
+                </>
+              )}
+            </div>
+            <div
+              className={`option-list ${busy ? "option-list-disabled" : ""}`}
+              aria-disabled={busy}
+            >
+              <div className="option-list-header">Format</div>
+              <div
+                className="option-list-options"
+                role="listbox"
+                aria-label="Format"
+                aria-activedescendant={
+                  outputFormat ? `format-option-${outputFormat}` : undefined
+                }
+                tabIndex={0}
+              >
+                {VIDEO_OUTPUT_FORMATS.map((f) => {
+                  const isSelected = outputFormat === f.id;
+                  return (
+                    <div
+                      key={f.id}
+                      id={`format-option-${f.id}`}
+                      className={`option-list-option ${isSelected ? "selected" : ""}`}
+                      role="option"
+                      aria-selected={isSelected}
+                      tabIndex={isSelected ? 0 : -1}
+                      onClick={() =>
+                        !busy && handleOutputFormatChange(f.id)
+                      }
+                      onKeyDown={(e) => {
+                        if (busy) return;
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          handleOutputFormatChange(f.id);
+                        }
+                      }}
+                    >
+                      <span className="option-list-radio" aria-hidden />
+                      <span className="option-list-option-label">{f.label}</span>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
             <div className="panel-output-folder">
               <span className="panel-output-folder-label">OUTPUT FILE</span>

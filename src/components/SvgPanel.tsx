@@ -1,25 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { invoke, convertFileSrc } from "@tauri-apps/api/core";
+import { IMAGE_EXTENSIONS } from "@/constants";
+import { IconCheck } from "@/components/Icons";
+import type { SvgPanelProps } from "@/types";
 import { basename, dirname, getOutputPath } from "@/utils";
-
-interface SvgPanelProps {
-	isActive?: boolean;
-	droppedPaths?: string[] | null;
-	onDropConsumed?: () => void;
-	onBusyChange?: (busy: boolean) => void;
-}
-
-const IMAGE_EXTENSIONS = [
-	"png",
-	"jpg",
-	"jpeg",
-	"webp",
-	"avif",
-	"gif",
-	"heic",
-	"heif",
-];
 
 // 1 pt = 96/72 px (CSS reference pixel)
 function ptToPx(pt: number): number {
@@ -84,7 +69,7 @@ export function SvgPanel({
 			filters: [
 				{
 					name: "Images",
-					extensions: IMAGE_EXTENSIONS,
+					extensions: [...IMAGE_EXTENSIONS],
 				},
 			],
 		});
@@ -209,20 +194,7 @@ export function SvgPanel({
 											role="img"
 											aria-label={`${basename(filePath)} converted successfully`}
 										>
-											<svg
-												width="18"
-												height="18"
-												viewBox="0 0 24 24"
-												fill="none"
-												stroke="currentColor"
-												strokeWidth="2.5"
-												strokeLinecap="round"
-												strokeLinejoin="round"
-												aria-hidden
-											>
-												<title>Converted</title>
-												<polyline points="20 6 9 17 4 12" />
-											</svg>
+											<IconCheck />
 										</span>
 									)}
 									<button
