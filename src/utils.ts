@@ -36,6 +36,33 @@ export function isNegativeRef(ref: string): boolean {
   return r === "s" || r === "south" || r === "w" || r === "west";
 }
 
+const EXIF_DATE_REGEX = /^(\d{4}):(\d{2}):(\d{2})\s+(\d{2}):(\d{2}):(\d{2})$/;
+
+/**
+ * Validate EXIF date/time string (YYYY:MM:DD HH:MM:SS).
+ * Returns an error message if invalid, or null if valid or empty.
+ */
+export function validateExifDateTime(value: string): string | null {
+  const trimmed = value.trim();
+  if (trimmed === "") return null;
+  const m = trimmed.match(EXIF_DATE_REGEX);
+  if (!m) return "Invalid date/time: expected YYYY:MM:DD HH:MM:SS";
+  const [, yStr, moStr, dStr, hStr, minStr, sStr] = m;
+  const year = parseInt(yStr!, 10);
+  const month = parseInt(moStr!, 10);
+  const day = parseInt(dStr!, 10);
+  const hour = parseInt(hStr!, 10);
+  const minute = parseInt(minStr!, 10);
+  const second = parseInt(sStr!, 10);
+  if (month < 1 || month > 12) return "Invalid date/time: month must be 01–12";
+  const daysInMonth = new Date(year, month, 0).getDate();
+  if (day < 1 || day > daysInMonth) return "Invalid date/time: day is not valid for that month";
+  if (hour < 0 || hour > 23) return "Invalid date/time: hour must be 00–23";
+  if (minute < 0 || minute > 59) return "Invalid date/time: minute must be 00–59";
+  if (second < 0 || second > 59) return "Invalid date/time: second must be 00–59";
+  return null;
+}
+
 function pathExtension(path: string): string {
   const base = path.replace(/^.*\//, "");
   const dot = base.lastIndexOf(".");

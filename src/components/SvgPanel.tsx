@@ -256,18 +256,20 @@ export function SvgPanel({
 							)}
 						</div>
 						<div className="panel-output-folder">
-							<span className="panel-output-folder-label">OUTPUT FOLDER</span>
+							<div className="panel-output-folder-header">
+								<span className="panel-output-folder-label">OUTPUT FOLDER</span>
+								<button
+									type="button"
+									onClick={pickOutputDir}
+									disabled={busy}
+									className="panel-output-folder-button"
+								>
+									Choose…
+								</button>
+							</div>
 							<span className="panel-output-folder-value">
 								{effectiveOutputDir ?? "—"}
 							</span>
-							<button
-								type="button"
-								onClick={pickOutputDir}
-								disabled={busy}
-								className="panel-output-folder-button"
-							>
-								Choose…
-							</button>
 						</div>
 					</div>
 					{errorMessage && (

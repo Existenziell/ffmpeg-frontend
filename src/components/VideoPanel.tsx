@@ -21,9 +21,10 @@ export function VideoPanel({
   const [inputPath, setInputPath] = useState<string | null>(null);
   const [outputPath, setOutputPath] = useState<string | null>(null);
   const [outputFormat, setOutputFormat] = useState<string>("mp4");
+  const [quality, setQuality] = useState(80);
   const [fadeEnabled, setFadeEnabled] = useState(false);
-  const [fadeIn, setFadeIn] = useState(1);
-  const [fadeOut, setFadeOut] = useState(1);
+  const [fadeIn, setFadeIn] = useState(2);
+  const [fadeOut, setFadeOut] = useState(2);
   const [duration, setDuration] = useState<number | null>(null);
   const [running, setRunning] = useState(false);
   const [durationLoading, setDurationLoading] = useState(false);
@@ -121,6 +122,7 @@ export function VideoPanel({
         fadeInSec: fadeEnabled ? Number(fadeIn) : 0,
         fadeOutSec: fadeEnabled ? Number(fadeOut) : 0,
         outputFormat: outputFormat,
+        quality: quality,
       });
     } catch (e) {
       setErrorMessage(e instanceof Error ? e.message : String(e));
@@ -181,7 +183,6 @@ export function VideoPanel({
               {fadeEnabled && (
                 <>
                   <label>
-                    Fade in (seconds)
                     <input
                       type="number"
                       min={0}
@@ -191,9 +192,9 @@ export function VideoPanel({
                       disabled={busy}
                       className="panel-input-narrow"
                     />
+                    Fade in (seconds)
                   </label>
                   <label>
-                    Fade out (seconds)
                     <input
                       type="number"
                       min={0}
@@ -203,6 +204,7 @@ export function VideoPanel({
                       disabled={busy}
                       className="panel-input-narrow"
                     />
+                    Fade out (seconds)
                   </label>
                 </>
               )}
@@ -249,19 +251,35 @@ export function VideoPanel({
                 })}
               </div>
             </div>
+            <label className="panel-quality-wrap">
+              <span className="panel-quality-row">
+                <span>Quality (0–100)</span>
+                <span>{quality}</span>
+              </span>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                value={quality}
+                onChange={(e) => setQuality(Number(e.target.value))}
+                disabled={busy}
+              />
+            </label>
             <div className="panel-output-folder">
-              <span className="panel-output-folder-label">OUTPUT FILE</span>
+              <div className="panel-output-folder-header">
+                <span className="panel-output-folder-label">OUTPUT FILE</span>
+                <button
+                  type="button"
+                  onClick={pickOutput}
+                  disabled={busy}
+                  className="panel-output-folder-button"
+                >
+                  Change output
+                </button>
+              </div>
               <span className="panel-output-folder-value">
                 {outputPath ? basename(outputPath) : "—"}
               </span>
-              <button
-                type="button"
-                onClick={pickOutput}
-                disabled={busy}
-                className="panel-output-folder-button"
-              >
-                Change output
-              </button>
             </div>
           </div>
           {errorMessage && (

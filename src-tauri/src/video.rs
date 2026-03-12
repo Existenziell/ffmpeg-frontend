@@ -98,12 +98,25 @@ pub async fn get_video_info(path: String) -> Result<VideoInfo, String> {
         .map_err(|e| e.to_string())?
 }
 
+/// Map quality 0-100 to libx264 CRF (0-51, lower = better). 100 -> 18, 0 -> 51.
+fn quality_to_h264_crf(quality: u8) -> u8 {
+    let q = f64::from(quality);
+    (51.0 - (q / 100.0) * 33.0).round().clamp(0.0, 51.0) as u8
+}
+
+/// Map quality 0-100 to VP9 CRF (0-63, lower = better). 100 -> 31, 0 -> 63.
+fn quality_to_vp9_crf(quality: u8) -> u8 {
+    let q = f64::from(quality);
+    (63.0 - (q / 100.0) * 32.0).round().clamp(0.0, 63.0) as u8
+}
+
 fn convert_video_sync(
     input_path: String,
     output_path: String,
     fade_in_sec: f64,
     fade_out_sec: f64,
     output_format: Option<String>,
+    quality: Option<u8>,
 ) -> Result<String, String> {
     let output_path = utils::unique_output_path(&output_path);
 
@@ -159,15 +172,33 @@ fn convert_video_sync(
         match fmt.as_str() {
             "webm" => {
                 cmd.arg("-c:v").arg("libvpx-vp9").arg("-c:a").arg("libopus");
+                if let Some(q) = quality {
+                    cmd.arg("-crf").arg(quality_to_vp9_crf(q).to_string());
+                }
                 cmd.arg("-f").arg("webm");
             }
             "mkv" => {
+                if let Some(q) = quality {
+                    cmd.arg("-c:v").arg("libx264");
+                    cmd.arg("-crf").arg(quality_to_h264_crf(q).to_string());
+                }
                 cmd.arg("-f").arg("matroska");
             }
             "mov" => {
+                if let Some(q) = quality {
+                    cmd.arg("-c:v").arg("libx264");
+                    cmd.arg("-crf").arg(quality_to_h264_crf(q).to_string());
+                }
                 cmd.arg("-f").arg("mov");
             }
             _ => {}
+        }
+    }
+    // mp4 or default: apply quality when no format set or format is mp4
+    if output_format.as_deref().unwrap_or("mp4") == "mp4" {
+        if let Some(q) = quality {
+            cmd.arg("-c:v").arg("libx264");
+            cmd.arg("-crf").arg(quality_to_h264_crf(q).to_string());
         }
     }
 
@@ -188,9 +219,17 @@ pub async fn convert_video(
     fade_in_sec: f64,
     fade_out_sec: f64,
     output_format: Option<String>,
+    quality: Option<u8>,
 ) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        convert_video_sync(input_path, output_path, fade_in_sec, fade_out_sec, output_format)
+        convert_video_sync(
+            input_path,
+            output_path,
+            fade_in_sec,
+            fade_out_sec,
+            output_format,
+            quality,
+        )
     })
     .await
     .map_err(|e| e.to_string())?

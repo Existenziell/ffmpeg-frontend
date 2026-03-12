@@ -8,6 +8,7 @@ import {
   formatFileSize,
   formatAltitude,
   formatGpsLine,
+  validateExifDateTime,
 } from "@/utils";
 
 describe("dirname", () => {
@@ -227,5 +228,40 @@ describe("formatGpsLine", () => {
         true,
       ),
     ).toBe(null);
+  });
+});
+
+describe("validateExifDateTime", () => {
+  it("returns null for empty or whitespace", () => {
+    expect(validateExifDateTime("")).toBe(null);
+    expect(validateExifDateTime("   ")).toBe(null);
+  });
+
+  it("returns null for valid YYYY:MM:DD HH:MM:SS", () => {
+    expect(validateExifDateTime("2025:01:30 11:11:30")).toBe(null);
+    expect(validateExifDateTime("2000:12:31 23:59:59")).toBe(null);
+    expect(validateExifDateTime("  2025:06:15 00:00:00  ")).toBe(null);
+  });
+
+  it("returns error for wrong format", () => {
+    expect(validateExifDateTime("2025-01-30 11:11:30")).not.toBe(null);
+    expect(validateExifDateTime("2025:1:30 11:11:30")).not.toBe(null);
+    expect(validateExifDateTime("2025:01:30")).not.toBe(null);
+  });
+
+  it("returns error for invalid month", () => {
+    expect(validateExifDateTime("2025:00:15 12:00:00")).toContain("month");
+    expect(validateExifDateTime("2025:13:15 12:00:00")).toContain("month");
+  });
+
+  it("returns error for invalid day in month", () => {
+    expect(validateExifDateTime("2025:02:30 12:00:00")).toContain("day");
+    expect(validateExifDateTime("2025:04:31 12:00:00")).toContain("day");
+  });
+
+  it("returns error for invalid time", () => {
+    expect(validateExifDateTime("2025:01:15 25:00:00")).toContain("hour");
+    expect(validateExifDateTime("2025:01:15 12:60:00")).toContain("minute");
+    expect(validateExifDateTime("2025:01:15 12:00:60")).toContain("second");
   });
 });

@@ -11,8 +11,8 @@
   --border: #e2e4e8;
   --text: #1a1a1a;
   --text-muted: #5f6368;
-  --accent: #2563eb;
-  --accent-hover: #1d4ed8;
+  --accent: oklch(60.9% 0.126 221.723);
+  --accent-hover: oklch(55% 0.126 221.723);
   --error: #b91c1c;
   --success: #15803d;
   --shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
@@ -26,12 +26,17 @@
     --border: #27272a;
     --text: #fafafa;
     --text-muted: #a1a1aa;
-    --accent: #3b82f6;
-    --accent-hover: #60a5fa;
+    --accent: oklch(60.9% 0.126 221.723);
+    --accent-hover: oklch(68% 0.126 221.723);
     --error: #ef4444;
     --success: #22c55e;
     --shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
     --shadow-lg: 0 4px 12px rgba(0, 0, 0, 0.4);
+    /* Buttons: more visible surface and border in dark mode */
+    --button-bg: #27272a;
+    --button-border: #3f3f46;
+    --button-hover-bg: #3f3f46;
+    --button-hover-border: #52525b;
   }
 }
 
@@ -42,8 +47,8 @@
   --border: #e2e4e8;
   --text: #1a1a1a;
   --text-muted: #5f6368;
-  --accent: #2563eb;
-  --accent-hover: #1d4ed8;
+  --accent: oklch(60.9% 0.126 221.723);
+  --accent-hover: oklch(55% 0.126 221.723);
   --error: #b91c1c;
   --success: #15803d;
   --shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
@@ -57,12 +62,17 @@
   --border: #27272a;
   --text: #fafafa;
   --text-muted: #a1a1aa;
-  --accent: #3b82f6;
-  --accent-hover: #60a5fa;
+  --accent: oklch(60.9% 0.126 221.723);
+  --accent-hover: oklch(68% 0.126 221.723);
   --error: #ef4444;
   --success: #22c55e;
   --shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
   --shadow-lg: 0 4px 12px rgba(0, 0, 0, 0.4);
+  /* Buttons: more visible surface and border in dark mode */
+  --button-bg: #27272a;
+  --button-border: #3f3f46;
+  --button-hover-bg: #3f3f46;
+  --button-hover-border: #52525b;
 }
 
 * {
@@ -299,6 +309,9 @@ body {
   font-size: 0.9rem;
   color: var(--text);
   margin: 0;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--bg);
 }
 
 .info-panel-detail-label {
@@ -452,7 +465,7 @@ body {
 }
 
 .panel.panel-metadata {
-  max-width: 720px;
+  max-width: 100%;
 }
 
 .panel.panel-busy {
@@ -469,8 +482,8 @@ body {
 .panel-actions button {
   padding: 9px 18px;
   border-radius: 6px;
-  border: 1px solid var(--border);
-  background: var(--bg-elevated);
+  border: 1px solid var(--button-border, var(--border));
+  background: var(--button-bg, var(--bg-elevated));
   color: var(--text);
   font-size: 1rem;
   cursor: pointer;
@@ -478,8 +491,8 @@ body {
 }
 
 .panel-actions button:hover:not(:disabled) {
-  background: var(--border);
-  border-color: var(--text-muted);
+  background: var(--button-hover-bg, var(--border));
+  border-color: var(--button-hover-border, var(--text-muted));
 }
 
 .panel-actions button:disabled {
@@ -660,6 +673,10 @@ body {
   color: var(--text);
 }
 
+.panel-actions-metadata-save {
+  margin-bottom: 40px;
+}
+
 .panel-actions-convert {
   flex-wrap: wrap;
   align-items: center;
@@ -702,7 +719,19 @@ body {
 }
 
 .panel-options-below-list .panel-option-checkbox {
-  align-self: flex-start;
+  align-self: center;
+}
+
+.panel-quality-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.panel-quality-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
 }
 
 .panel-options-svg-row {
@@ -727,6 +756,14 @@ body {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  margin-top: 10px;
+}
+
+.panel-output-folder-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 
 .panel-output-folder-label {
@@ -745,8 +782,7 @@ body {
 }
 
 .panel-output-folder-button {
-  align-self: flex-start;
-  margin-top: 4px;
+  flex-shrink: 0;
 }
 
 .panel-options {
@@ -861,6 +897,8 @@ body {
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--bg-elevated);
+  max-width: fit-content;
+  min-width: 0;
 }
 
 .video-file-row-name {
@@ -868,7 +906,9 @@ body {
   font-size: 0.95rem;
   color: var(--text);
   min-width: 0;
-  word-break: break-all;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .video-file-row-remove {
@@ -1027,6 +1067,7 @@ body {
   font-size: 0.8125rem;
   font-family: ui-monospace, monospace;
   box-sizing: border-box;
+  max-width: 100%;
 }
 
 .metadata-altitude-field {
@@ -1106,7 +1147,7 @@ body {
 }
 
 .metadata-readonly .metadata-editor-row {
-  grid-template-columns: 260px 1fr;
+  grid-template-columns: 180px minmax(0, 1fr);
 }
 
 .metadata-readonly-value {
@@ -1114,5 +1155,7 @@ body {
   font-size: 0.8125rem;
   font-family: ui-monospace, monospace;
   color: var(--text);
-  word-break: break-all;
+  white-space: nowrap;
+  overflow-x: auto;
+  min-width: 0;
 }
