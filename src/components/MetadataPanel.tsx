@@ -453,6 +453,30 @@ export function MetadataPanel({ droppedPaths, onDropConsumed, onBusyChange }: Me
     };
   }, []);
 
+  const resetToOriginal = () => {
+    setMetadata({ ...originalMetadata });
+    setGpsLat(originalGps.lat);
+    setGpsLon(originalGps.lon);
+    const latNum = parseFloat(originalGps.lat);
+    const lonNum = parseFloat(originalGps.lon);
+    setGpsLatDms(
+      originalGps.lat.trim() !== "" && !Number.isNaN(latNum)
+        ? decimalToDms(latNum, true)
+        : ""
+    );
+    setGpsLonDms(
+      originalGps.lon.trim() !== "" && !Number.isNaN(lonNum)
+        ? decimalToDms(lonNum, false)
+        : ""
+    );
+    setGpsAltNum(originalGps.alt);
+    setGpsAltSuffix("m above sea level");
+    gpsLatRef.current = originalGps.lat;
+    gpsLonRef.current = originalGps.lon;
+    setError(null);
+    setSaveMessage(null);
+  };
+
   const clearFile = () => {
     setPath(null);
     setMetadata({});
@@ -496,11 +520,8 @@ export function MetadataPanel({ droppedPaths, onDropConsumed, onBusyChange }: Me
           </button>
         </div>
       )}
-      {error && (
-        <p className="error" style={{ marginTop: 8 }}>{error}</p>
-      )}
-      {saveMessage && (
-        <p className="metadata-save-ok" style={{ marginTop: 8 }}>{saveMessage}</p>
+      {error && !hasMetadata && (
+        <p className="metadata-error">{error}</p>
       )}
       {hasMetadata && (
         <>
@@ -581,14 +602,32 @@ export function MetadataPanel({ droppedPaths, onDropConsumed, onBusyChange }: Me
                 ))}
               </div>
               <div className="panel-actions panel-actions-metadata-save">
-                <button
-                  type="button"
-                  className="primary"
-                  onClick={saveMetadata}
-                  disabled={busy || !hasMetadataChanges}
-                >
-                  {saving ? "Saving…" : "Save metadata"}
-                </button>
+                {error && (
+                  <p className="metadata-validation-error" role="alert">{error}</p>
+                )}
+                {saveMessage && (
+                  <p className="metadata-save-ok">{saveMessage}</p>
+                )}
+                <div className="metadata-save-row">
+                  <button
+                    type="button"
+                    className="primary"
+                    onClick={saveMetadata}
+                    disabled={busy || !hasMetadataChanges}
+                  >
+                    {saving ? "Saving…" : "Save metadata"}
+                  </button>
+                  {hasMetadataChanges && (
+                    <button
+                      type="button"
+                      className="ml-2"
+                      onClick={resetToOriginal}
+                      disabled={busy}
+                    >
+                      Reset
+                    </button>
+                  )}
+                </div>
               </div>
             </>
           )}
