@@ -73,6 +73,10 @@
   --success: #15803d;
   --shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
   --shadow-lg: 0 4px 12px rgba(0, 0, 0, 0.1);
+  --button-bg: var(--level-2);
+  --button-border: var(--level-3);
+  --button-hover-bg: var(--level-3);
+  --button-hover-border: var(--level-4);
 }
 
 [data-theme="dark"] {
