@@ -8,6 +8,7 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "tauri": "tauri",
+    "fetch:binaries": "node scripts/fetch-binaries.mjs",
     "test:ts": "vitest run",
     "test:rs": "cd src-tauri && cargo test",
     "test": "npm run test:ts && npm run test:rs",

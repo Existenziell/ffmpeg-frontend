@@ -30,6 +30,111 @@ fn get_version_returns_none_for_empty() {
     assert_eq!(get_version(b""), None);
 }
 
+// --- resolve_bin (macOS) ---
+
+#[cfg(target_os = "macos")]
+fn write_fake_tool(dir: &std::path::Path, name: &str) -> std::path::PathBuf {
+    let path = dir.join(name);
+    // Some macOS setups mount the temp directory with `noexec`, which makes
+    // shell scripts fail to execute. Prefer a symlink to an existing executable.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs as unix_fs;
+        if unix_fs::symlink("/usr/bin/true", &path).is_ok() {
+            return path;
+        }
+    }
+
+    std::fs::write(
+        &path,
+        "#!/bin/sh\nif [ \"$1\" = \"-version\" ] || [ \"$1\" = \"-ver\" ]; then\n  exit 0\nfi\nexit 1\n",
+    )
+    .unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mut perms = std::fs::metadata(&path).unwrap().permissions();
+        perms.set_mode(0o755);
+        std::fs::set_permissions(&path, perms).unwrap();
+    }
+    path
+}
+
+#[test]
+#[cfg(target_os = "macos")]
+fn resolve_bin_prefers_path_when_available() {
+    let dir = std::env::temp_dir().join(format!(
+        "ffmpeg-frontend-test-resolve-path-{}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos()
+    ));
+    let _ = std::fs::create_dir_all(&dir);
+    write_fake_tool(&dir, "ffmpeg");
+
+    let old_path = std::env::var("PATH").unwrap_or_default();
+    let new_path = format!("{}:{}", dir.to_string_lossy(), old_path);
+    std::env::set_var("PATH", new_path);
+
+    let resolved = crate::utils::resolve_bin("ffmpeg");
+    assert_eq!(resolved, std::path::PathBuf::from("ffmpeg"));
+
+    let _ = std::fs::remove_dir_all(&dir);
+    std::env::set_var("PATH", old_path);
+}
+
+#[test]
+#[cfg(target_os = "macos")]
+fn resolve_bin_finds_asdf_shim_without_path() {
+    let home = std::env::temp_dir().join(format!(
+        "ffmpeg-frontend-test-home-{}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos()
+    ));
+    let shims = home.join(".asdf/shims");
+    let _ = std::fs::create_dir_all(&shims);
+    let tool_name = "ffmpeg-frontend-test-tool";
+    let fake = write_fake_tool(&shims, tool_name);
+
+    let old_path = std::env::var("PATH").unwrap_or_default();
+    let old_home = std::env::var("HOME").unwrap_or_default();
+    std::env::set_var("PATH", "/usr/bin:/bin");
+    std::env::set_var("HOME", &home);
+
+    let resolved = crate::utils::resolve_bin(tool_name);
+    assert_eq!(resolved, fake);
+
+    let _ = std::fs::remove_dir_all(&home);
+    std::env::set_var("PATH", old_path);
+    std::env::set_var("HOME", old_home);
+}
+
+#[test]
+#[cfg(target_os = "macos")]
+fn resolve_bin_prefers_bundled_resource_dir() {
+    let root = std::env::temp_dir().join(format!(
+        "ffmpeg-frontend-test-resource-{}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos()
+    ));
+    let bin_dir = root.join("bin/macos-arm64");
+    let _ = std::fs::create_dir_all(&bin_dir);
+
+    // Provide a fake bundled ffmpeg; use a symlink so it remains executable even
+    // if the temp dir is mounted with `noexec`.
+    let bundled_ffmpeg = write_fake_tool(&bin_dir, "ffmpeg");
+
+    crate::utils::init_resource_dir(root);
+
+    let resolved = crate::utils::resolve_bin("ffmpeg");
+    assert_eq!(resolved, bundled_ffmpeg);
+}
+
 // --- parse_fps ---
 
 #[test]

@@ -5,6 +5,12 @@ export interface FfmpegCheck {
 	ffmpeg_version: string | null;
 	ffprobe_version: string | null;
 	exiftool_available: boolean;
+	ffmpeg_path?: string | null;
+	ffprobe_path?: string | null;
+	exiftool_path?: string | null;
+	ffmpeg_error?: string | null;
+	ffprobe_error?: string | null;
+	exiftool_error?: string | null;
 }
 
 export type TabId = "images" | "video" | "svg" | "metadata";

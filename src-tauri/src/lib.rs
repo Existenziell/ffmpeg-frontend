@@ -4,6 +4,8 @@ mod metadata;
 mod utils;
 mod video;
 
+use tauri::Manager;
+
 // Re-exports for tests (tests.rs uses `use super::*`)
 #[cfg(test)]
 pub(crate) use ffmpeg_check::get_version;
@@ -24,6 +26,11 @@ mod tests;
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .setup(|app| {
+            let dir = app.path().resource_dir()?;
+            utils::init_resource_dir(dir);
+            Ok(())
+        })
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![

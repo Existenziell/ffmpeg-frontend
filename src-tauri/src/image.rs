@@ -200,8 +200,7 @@ fn convert_image_sync(
             .as_ref()
             .map(|s| format!("{},format=gray", s))
             .unwrap_or_else(|| "format=gray".to_string());
-        let ffmpeg_bin = utils::resolve_bin("ffmpeg");
-        let ff_out = Command::new(&ffmpeg_bin)
+        let ff_out = utils::tool_command("ffmpeg")
             .arg("-noautorotate")
             .arg("-i")
             .arg(&effective_input)
@@ -280,8 +279,7 @@ fn convert_image_sync(
         return Ok(output_path);
     }
 
-    let ffmpeg_bin = utils::resolve_bin("ffmpeg");
-    let mut cmd = Command::new(&ffmpeg_bin);
+    let mut cmd = utils::tool_command("ffmpeg");
     cmd.arg("-noautorotate");
     cmd.arg("-i").arg(&effective_input);
 
@@ -365,8 +363,7 @@ fn convert_image_sync(
 
     cleanup_tmp();
 
-    let exiftool_bin = utils::resolve_bin("exiftool");
-    let exif_out = Command::new(&exiftool_bin)
+    let exif_out = utils::tool_command("exiftool")
         .args([
             "-overwrite_original",
             "-TagsFromFile",
@@ -382,7 +379,7 @@ fn convert_image_sync(
         let stderr = String::from_utf8_lossy(&exif_out.stderr);
         return Err(format!("EXIF copy failed: {}", stderr.trim()));
     }
-    let orient_out = Command::new(&exiftool_bin)
+    let orient_out = utils::tool_command("exiftool")
         .args(["-overwrite_original", "-n", "-Orientation=1", &output_path])
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -405,7 +402,7 @@ fn convert_image_sync(
             .unwrap_or_default()
             .as_nanos()
     ));
-    let icc_extract = Command::new(&exiftool_bin)
+    let icc_extract = utils::tool_command("exiftool")
         .args([
             "-b",
             "-ICC_Profile",
@@ -420,7 +417,7 @@ fn convert_image_sync(
             && std::fs::write(&icc_tmp, &out.stdout).is_ok()
         {
             let icc_arg = format!("-ICC_Profile<={}", icc_tmp.display());
-            let _ = Command::new(&exiftool_bin)
+            let _ = utils::tool_command("exiftool")
                 .args(["-overwrite_original", &icc_arg, &output_path])
                 .stdout(Stdio::piped())
                 .stderr(Stdio::piped())
@@ -535,8 +532,7 @@ fn get_exif_dimensions(path: &str) -> Option<(u32, u32)> {
     if !ffmpeg_check::exiftool_available() {
         return None;
     }
-    let exiftool_bin = utils::resolve_bin("exiftool");
-    let out = Command::new(&exiftool_bin)
+    let out = utils::tool_command("exiftool")
         .args(["-s", "-n", "-ImageWidth", "-ImageHeight", "-j", path])
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -555,8 +551,7 @@ fn get_exif_orientation(path: &str) -> Option<u8> {
     if !ffmpeg_check::exiftool_available() {
         return None;
     }
-    let exiftool_bin = utils::resolve_bin("exiftool");
-    let out = Command::new(&exiftool_bin)
+    let out = utils::tool_command("exiftool")
         .args(["-s", "-n", "-Orientation", "-j", path])
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -589,8 +584,7 @@ pub(crate) fn get_image_dimensions_sync(path: String) -> Result<ImageDimensions,
     if (path_lower.ends_with(".heif") || path_lower.ends_with(".heic"))
         && ffmpeg_check::exiftool_available()
     {
-        let exiftool_bin = utils::resolve_bin("exiftool");
-        let out = Command::new(&exiftool_bin)
+        let out = utils::tool_command("exiftool")
             .args(["-s", "-n", "-ImageWidth", "-ImageHeight", "-j", path_str])
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -618,8 +612,7 @@ pub(crate) fn get_image_dimensions_sync(path: String) -> Result<ImageDimensions,
         // Fall through to ffprobe if exiftool fails or returns no entry
     }
 
-    let ffprobe_bin = utils::resolve_bin("ffprobe");
-    let out = Command::new(&ffprobe_bin)
+    let out = utils::tool_command("ffprobe")
         .args([
             "-v",
             "error",

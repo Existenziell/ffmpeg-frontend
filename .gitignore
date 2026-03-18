@@ -24,3 +24,14 @@ dist-ssr
 *.sw?
 
 _testing/
+
+# Build-time cached downloads for bundled binaries
+.cache/
+
+# Bundled tool binaries (downloaded during build)
+resources/bin/macos-arm64/ffmpeg
+resources/bin/macos-arm64/ffprobe
+resources/bin/macos-arm64/exiftool
+resources/bin/macos-arm64/exiftool-perl5/
+resources/bin/macos-arm64/potrace
+resources/bin/macos-arm64/mkbitmap

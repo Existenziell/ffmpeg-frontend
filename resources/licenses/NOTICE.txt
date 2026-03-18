@@ -1,0 +1,24 @@
+Bundled third-party tools (macOS arm64)
+
+This app bundles the following command-line tools inside the macOS .app bundle
+so the app can run without relying on system-installed dependencies:
+
+- FFmpeg and ffprobe
+  - Source: Martin Riedl's FFmpeg build server (macOS arm64 release zips)
+  - Website: https://ffmpeg.martin-riedl.de/
+  - Upstream project: https://ffmpeg.org/
+  - License: LGPL 2.1+ (build may include optional components under other licenses)
+
+- ExifTool
+  - Source: Homebrew bottle (homebrew/core)
+  - Upstream project: https://exiftool.org/
+  - License: Artistic-1.0-Perl OR GPL-1.0-or-later
+
+- Potrace and mkbitmap
+  - Source: Homebrew bottle (homebrew/core)
+  - Upstream project: https://potrace.sourceforge.net/
+  - License: GPL-2.0-or-later
+
+For the exact pinned download URLs and checksums used by the build, see:
+resources/bin/macos-arm64/manifest.json
+

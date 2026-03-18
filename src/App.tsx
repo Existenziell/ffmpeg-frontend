@@ -113,6 +113,52 @@ function App() {
 							• exiftool is required for image conversion (EXIF preservation).
 						</p>
 					)}
+					{(ffmpegCheck?.ffmpeg_path ||
+						ffmpegCheck?.ffprobe_path ||
+						ffmpegCheck?.exiftool_path) && (
+						<div className="hint" style={{ marginTop: "1em" }}>
+							<p style={{ marginBottom: "0.25em" }}>
+								Resolved binary paths (what the app tried to run):
+							</p>
+							{ffmpegCheck?.ffmpeg_path && (
+								<p>
+									<code>ffmpeg</code>: <code>{ffmpegCheck.ffmpeg_path}</code>
+								</p>
+							)}
+							{ffmpegCheck?.ffprobe_path && (
+								<p>
+									<code>ffprobe</code>: <code>{ffmpegCheck.ffprobe_path}</code>
+								</p>
+							)}
+							{ffmpegCheck?.exiftool_path && (
+								<p>
+									<code>exiftool</code>: <code>{ffmpegCheck.exiftool_path}</code>
+								</p>
+							)}
+						</div>
+					)}
+					{(ffmpegCheck?.ffmpeg_error ||
+						ffmpegCheck?.ffprobe_error ||
+						ffmpegCheck?.exiftool_error) && (
+						<div className="hint" style={{ marginTop: "0.75em" }}>
+							<p style={{ marginBottom: "0.25em" }}>Details:</p>
+							{ffmpegCheck?.ffmpeg_error && (
+								<p>
+									<code>ffmpeg</code> error: {ffmpegCheck.ffmpeg_error}
+								</p>
+							)}
+							{ffmpegCheck?.ffprobe_error && (
+								<p>
+									<code>ffprobe</code> error: {ffmpegCheck.ffprobe_error}
+								</p>
+							)}
+							{ffmpegCheck?.exiftool_error && (
+								<p>
+									<code>exiftool</code> error: {ffmpegCheck.exiftool_error}
+								</p>
+							)}
+						</div>
+					)}
 					<p className="hint">
 						On macOS, install with: <code>brew install ffmpeg</code>
 						{!ffmpegCheck?.exiftool_available && (
@@ -121,6 +167,12 @@ function App() {
 								and <code>brew install exiftool</code>
 							</>
 						)}
+					</p>
+					<p className="hint">
+						Note: apps launched from Finder do not always inherit your shell
+						PATH. If you installed FFmpeg via asdf or another tool that uses
+						shims, reinstall via Homebrew or ensure the binaries are available in
+						a standard location like <code>/opt/homebrew/bin</code>.
 					</p>
 				</div>
 			</main>

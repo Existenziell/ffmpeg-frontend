@@ -1,0 +1,31 @@
+{
+  "platform": "macos",
+  "arch": "arm64",
+  "artifacts": [
+    {
+      "name": "ffmpeg",
+      "type": "zip",
+      "url": "https://ffmpeg.martin-riedl.de/download/macos/arm64/1766430132_8.0.1/ffmpeg.zip",
+      "sha256": "c56f4e2b2ce26a61becf890d8da3415347a1d7d4418cb514915f21612358b790"
+    },
+    {
+      "name": "ffprobe",
+      "type": "zip",
+      "url": "https://ffmpeg.martin-riedl.de/download/macos/arm64/1766430132_8.0.1/ffprobe.zip",
+      "sha256": "ad74fb26500f9a67864611856a655636d910b47a21c9ee2f2f7bc7cbaa45bbb2"
+    },
+    {
+      "name": "exiftool",
+      "type": "homebrew_bottle_tgz",
+      "url": "https://ghcr.io/v2/homebrew/core/exiftool/blobs/sha256:f8cefabec3c1341a38e0f55bb16c4b5010a39ae7d7b17cad98ed487fb792b1ce",
+      "sha256": "f8cefabec3c1341a38e0f55bb16c4b5010a39ae7d7b17cad98ed487fb792b1ce"
+    },
+    {
+      "name": "potrace",
+      "type": "homebrew_bottle_tgz",
+      "url": "https://ghcr.io/v2/homebrew/core/potrace/blobs/sha256:a7ff4e43e5e8772b091688b83e6c8d859a78b1e491161e022f49f90fcee1af58",
+      "sha256": "a7ff4e43e5e8772b091688b83e6c8d859a78b1e491161e022f49f90fcee1af58"
+    }
+  ]
+}
+

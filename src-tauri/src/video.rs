@@ -1,5 +1,4 @@
 use std::io::Read;
-use std::process::Command;
 
 use crate::utils;
 
@@ -43,8 +42,7 @@ pub(crate) fn parse_fps(r_frame_rate: &str) -> f64 {
 }
 
 pub(crate) fn get_video_info_sync(path: String) -> Result<VideoInfo, String> {
-    let ffprobe_bin = utils::resolve_bin("ffprobe");
-    let out = Command::new(&ffprobe_bin)
+    let out = utils::tool_command("ffprobe")
         .args([
             "-v",
             "quiet",
@@ -131,8 +129,7 @@ fn convert_video_sync(
     let fade_out_frames = (fade_out_sec * fps).round().max(0.0) as u32;
     let fade_out_start = total_frames.saturating_sub(fade_out_frames);
 
-    let ffmpeg_bin = utils::resolve_bin("ffmpeg");
-    let mut cmd = Command::new(&ffmpeg_bin);
+    let mut cmd = utils::tool_command("ffmpeg");
     cmd.arg("-i").arg(&input_path);
 
     let vf = if fade_in_frames > 0 && fade_out_frames > 0 {

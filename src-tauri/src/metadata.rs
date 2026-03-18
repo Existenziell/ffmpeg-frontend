@@ -1,6 +1,5 @@
 use std::collections::HashMap;
 use std::io::Read;
-use std::process::Command;
 
 use crate::ffmpeg_check;
 use crate::utils;
@@ -9,8 +8,7 @@ use crate::utils;
 pub(crate) const EXIF_READONLY_KEYS: &[&str] = &["SourceFile", "FileName", "Directory"];
 
 fn get_metadata_sync(path: String) -> Result<String, String> {
-    let ffprobe_bin = utils::resolve_bin("ffprobe");
-    let out = Command::new(&ffprobe_bin)
+    let out = utils::tool_command("ffprobe")
         .args([
             "-v",
             "quiet",
@@ -46,8 +44,7 @@ fn get_metadata_exif_sync(path: String) -> Result<String, String> {
         return Err(ffmpeg_check::EXIFTOOL_HINT.to_string());
     }
     let path = utils::path_for_cli(&path);
-    let exiftool_bin = utils::resolve_bin("exiftool");
-    let out = Command::new(&exiftool_bin)
+    let out = utils::tool_command("exiftool")
         .args(["-j", "-n", path])
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
@@ -73,8 +70,7 @@ fn write_metadata_sync(path: String, tags: HashMap<String, String>) -> Result<()
         return Err(ffmpeg_check::EXIFTOOL_HINT.to_string());
     }
     let path = utils::path_for_cli(&path);
-    let exiftool_bin = utils::resolve_bin("exiftool");
-    let mut cmd = Command::new(&exiftool_bin);
+    let mut cmd = utils::tool_command("exiftool");
     cmd.arg("-overwrite_original");
     for (k, v) in &tags {
         if EXIF_READONLY_KEYS.contains(&k.as_str()) {

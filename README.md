@@ -6,30 +6,32 @@ A native desktop app for common FFmpeg tasks: image resize/convert, raster-to-SV
 
 - **Frontend:** React (TypeScript) + Vite, running inside Tauri’s WebView (WKWebView on macOS).
 - **Backend:** Rust, handling process spawning and system integration.
-- **FFmpeg integration:** FFmpeg and ffprobe are invoked as **CLI tools** (no static linking). The app expects them on the system `PATH`; it does not bundle FFmpeg.
+- **CLI integration:** `ffmpeg`, `ffprobe`, `exiftool`, `potrace`, and `mkbitmap` are invoked as external tools. On macOS release builds, the app **prefers bundled copies** inside the `.app` (and falls back to system-installed tools for dev convenience).
 
 ```text
 ┌─────────────────────────────────────────────────────────┐
 │  React UI (Images / Video / SVG / Metadata tabs)        │
 │  - File picker (Tauri dialog plugin), drag & drop       │
-│  - Options (format, quality, fades, trim, etc.)          │
+│  - Options (format, quality, fades, trim, etc.)         │
 └─────────────────────┬───────────────────────────────────┘
                       │ invoke()
                       ▼
 ┌─────────────────────────────────────────────────────────┐
 │  Tauri (Rust)                                           │
 │  - check_ffmpeg()                                       │
-│  - convert_image()  → ffmpeg (or ffmpeg+potrace for SVG) │
+│  - convert_image()  → ffmpeg (or ffmpeg+potrace for SVG)│
 │  - get_image_dimensions()                               │
 │  - get_video_info() / convert_video() → ffmpeg          │
-│  - get_metadata_exif() / write_metadata() → exiftool     │
-│  - get_metadata()   → ffprobe (optional)                 │
+│  - get_metadata_exif() / write_metadata() → exiftool    │
+│  - get_metadata()   → ffprobe (optional)                │
 └─────────────────────┬───────────────────────────────────┘
                       │ std::process::Command
                       ▼
-┌─────────────────────────────────────────────────────────┐
-│  System: ffmpeg, ffprobe, exiftool; potrace+mkbitmap for SVG │
-└─────────────────────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────┐
+│  Bundled (macOS release): ffmpeg, ffprobe, exiftool, potrace  │
+│  + mkbitmap                                                   │
+│  Fallback (dev): system-installed tools on PATH               │
+└──────────────────────────────────────────────────────────────┘
 ```
 
 ## Tech stack
@@ -46,9 +48,8 @@ A native desktop app for common FFmpeg tasks: image resize/convert, raster-to-SV
 
 - **Node.js** (v18+)
 - **Rust** (stable)
-- **FFmpeg** (including `ffprobe`) on your `PATH`
-- **exiftool** on your `PATH` (required for image conversion and for the Metadata tab: view and edit EXIF). See **Install exiftool** below.
-- **potrace** (and **mkbitmap**) on your `PATH` only if you use the **SVG** tab (raster → vector). See **SVG** in Usage.
+- For **development**: install `ffmpeg`, `ffprobe`, `exiftool`, and (optionally) `potrace` on your `PATH`.
+- For **macOS release builds**: the build step downloads and bundles these tools automatically (see “Bundled binaries” below).
 
 ### Install FFmpeg
 
@@ -133,7 +134,40 @@ npm run dev
 
 (`npm run dev` runs `tauri dev`; you can also use `npm run tauri dev`.)
 
-For a production build:
+## Build a macOS `.app`
+
+To create a native `.app` bundle locally on macOS:
+
+```bash
+npm run tauri build
+```
+
+### Bundled binaries (macOS arm64)
+
+The macOS build is configured to **download pinned tool binaries** and bundle them into the `.app` during `tauri build`.
+
+- Manifest and checksums: `resources/bin/macos-arm64/manifest.json`
+- Build step: `npm run fetch:binaries` (runs automatically via Tauri `beforeBuildCommand`)
+- License/attribution notice: `resources/licenses/NOTICE.txt`
+
+The `.app` will be created under:
+
+```text
+src-tauri/target/release/bundle/macos/ffmpeg-frontend.app
+```
+
+You can run it directly from that folder, or copy it into `/Applications`:
+
+```bash
+cp -R "src-tauri/target/release/bundle/macos/ffmpeg-frontend.app" /Applications/
+```
+
+Notes:
+
+- Finder-launched apps often do not inherit your interactive shell `PATH`. Bundling avoids this issue for release builds. For dev, install tools in a standard location like `/opt/homebrew/bin`.
+- If macOS blocks the app as "damaged" or from an unidentified developer, you may be hitting quarantine attributes (especially if you downloaded a zip). As a local dev workaround, remove quarantine: `xattr -dr com.apple.quarantine "/Applications/ffmpeg-frontend.app"`.
+
+## Other builds
 
 ```bash
 npm run tauri build
